@@ -22,7 +22,7 @@ jobs:
           echo "VR_VERSION=$V" >> "$GITHUB_ENV"
           echo "Building Vocal Realm $V"
 
-      - name: Configure (universal: Apple Silicon + Intel)
+      - name: "Configure (universal build for Apple Silicon and Intel)"
         run: cmake -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DVR_BUILD_TESTS=ON -DVR_VERSION="$VR_VERSION" -DVR_UPDATE_REPO="$GITHUB_REPOSITORY"
 
       - name: Build plugin
