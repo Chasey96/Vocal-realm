@@ -1,0 +1,69 @@
+# Vocal Realm
+
+**Automatic vocal throws, stutters and reverse reverb swells.** VST3 and AU for Mac (Apple Silicon and Intel). By Chasey Ent.
+
+## Install
+
+1. Double-click **Install Vocal Realm.command**. If macOS blocks it the first time, right-click it, choose **Open**, then **Open** again.
+2. Restart your DAW. Vocal Realm shows up under **Chasey Ent** (VST3 and Audio Unit).
+
+## How to use it (about a minute per song)
+
+1. Put **Vocal Realm last** on your vocal track.
+2. **Press play and let the song run once.** The plugin listens. Press stop when the vocal is done.
+3. It finds the last word of every line and places **throws**, **stutters** and **reverse reverb swells** on its own.
+4. Play the song again and you'll hear the effects.
+
+You can also **drag a vocal file** (WAV, AIFF, FLAC, MP3) onto the window instead of playing the song.
+
+### Highlight any section, word by word
+Every word is detected and shown as a little bar under the effect lanes.
+
+| Do this | What happens |
+|---|---|
+| **Drag across the vocal** | Highlights a section (snaps to words; hold Option to drag freely) |
+| **Click a word** | Highlights just that word |
+| **+ THROW / + STUTTER / + REVERB** (or keys T / S / R) | Puts that effect on the highlighted section. Stack all three if you want |
+| Click a section's tag | Turns it on or off |
+| Drag a tag's left or right edge | Resizes the section |
+| **Gear** (hover a tag) or right-click a tag | That section's own settings: on/off, effect type, level, timing / rate / mode, feedback / repeats / length, delete, drag just this section out as WAV |
+| Option-click or Cmd-click a tag | Cycles Throw > Stutter > Reverb |
+| Esc | Clears the highlight |
+| Scroll / pinch, double-click the ruler | Zoom in and out |
+| Cmd+Z / Cmd+Shift+Z | Undo / Redo |
+| ALL ON / ALL OFF | Every section of that effect at once |
+
+A small dot on a tag means that section has its own settings. Section settings set to **Main** follow the knobs in the panels below, so you can change every throw at once and still give one word its own timing.
+
+**Auto amount** (Light / Normal / Busy) sets how many effects Vocal Realm places on its own when it finds the words.
+
+### Effects
+* **Throws:** delay echoes on the last word of a line. Timing (1/16 to 1/2 dotted), Style (Clean, Phone, Tape, Dark, Lo-Fi), Feedback, Tone, Width (up to ping-pong), Mix.
+* **Stutters:** chops the word and repeats it locked to your song's grid. Rate, Position (after or before the word), Repeats, Tone, Mix.
+* **Reverb:** reverse swell into the word, or a tail after it. Length, Size, Tone, Mix.
+* **Ducking:** pushes the throws and reverbs down while you're rapping so the words stay clear.
+* **FX Solo:** hear only the effects.
+
+### Use your own delay and reverb plugins
+1. Click **MY PLUGINS** and press **SCAN VST3** (and **SCAN AUDIOUNIT**). You only do this once.
+2. In the Throws or Reverb section, click **ENGINE** and choose a plugin (H-Delay, EchoBoy, ValhallaRoom, ValhallaVintageVerb, and others).
+3. Its own window opens. Tweak it like normal and Vocal Realm updates the effects within about a second.
+4. **Set the plugin's mix to 100% wet.** Vocal Realm already plays your dry vocal.
+
+Reverse swells work through your reverb plugin too. Your plugin and its settings are saved with the project.
+
+### Take it off the track (save CPU)
+Drag **DRAG THROWS / STUTTERS / REVERBS / ALL FX** straight into your DAW's timeline. Every file starts at **bar 1**, so drop it at the very start of the song and it lines up. **DRAG VOCAL + FX** gives you the full printed vocal. Click a tile instead of dragging to see the file in Finder (saved in *Music > Vocal Realm > Exports*).
+
+### Updates
+When a new version comes out, a green bar appears at the top of the plugin. Tap **DOWNLOAD**, open the zip and run **Install Vocal Realm.command** again. Your projects and settings stay as they are.
+
+### Good to know
+* Settings, spots and your chosen plugins are saved in the project, with undo and redo.
+* The captured vocal is kept in *Music > Vocal Realm > Sessions* so the project reopens instantly. Don't delete that folder for songs you're still working on.
+* The tempo follows your DAW. Double-click the BPM box to type a different one, or type 0 to follow the DAW again.
+* Changing **Sensitivity** or **Line gap** finds the words again. Use undo if you liked the old spots better.
+* Re-record the vocal? Hit **CAPTURE** and play the song once more.
+
+## Build it yourself
+The `.github/workflows/build-mac.yml` workflow builds, tests and validates it automatically on GitHub (push the folder to a GitHub repo, then download **VocalRealm-Mac** from the Actions tab). On your own Mac: install Xcode Command Line Tools (`xcode-select --install`) and CMake (`brew install cmake`), then run `mac/build-on-this-mac.sh`.

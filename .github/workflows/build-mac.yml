@@ -1,0 +1,83 @@
+name: Build Vocal Realm for Mac
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(cat VERSION)"; fi
+          echo "VR_VERSION=$V" >> "$GITHUB_ENV"
+          echo "Building Vocal Realm $V"
+
+      - name: Configure (universal: Apple Silicon + Intel)
+        run: cmake -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DVR_BUILD_TESTS=ON -DVR_VERSION="$VR_VERSION" -DVR_UPDATE_REPO="$GITHUB_REPOSITORY"
+
+      - name: Build plugin
+        run: cmake --build build --config Release --target VocalRealm_VST3 VocalRealm_AU VocalRealm_Standalone -j 4
+
+      - name: Build and run tests on macOS
+        run: |
+          cmake --build build --config Release --target VocalRealmTests TestEcho_VST3 -j 4
+          "build/VocalRealmTests_artefacts/Release/VocalRealmTests" "$PWD/build/TestEcho_artefacts/Release/VST3/TestEcho.vst3"
+          cmake --build build --config Release --target VocalRealmHostTest -j 4
+          "build/VocalRealmHostTest_artefacts/Release/VocalRealmHostTest" "$PWD/build/VocalRealm_artefacts/Release/VST3/Vocal Realm.vst3"
+
+      - name: Sign (ad-hoc) and package
+        run: |
+          A=build/VocalRealm_artefacts/Release
+          mkdir -p dist
+          cp -R "$A/VST3/Vocal Realm.vst3" dist/
+          cp -R "$A/AU/Vocal Realm.component" dist/
+          cp -R "$A/Standalone/Vocal Realm.app" dist/
+          codesign --force --deep -s - "dist/Vocal Realm.vst3" "dist/Vocal Realm.component" "dist/Vocal Realm.app"
+          cp "mac/Install Vocal Realm.command" dist/
+          chmod +x "dist/Install Vocal Realm.command"
+          cp README.md dist/
+          lipo -info "dist/Vocal Realm.vst3/Contents/MacOS/Vocal Realm"
+
+      - name: Validate the Audio Unit with Apple's auval
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "dist/Vocal Realm.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 3
+          auval -v aufx VRlm Chsy
+
+      - name: Validate the VST3 with pluginval
+        continue-on-error: true
+        run: |
+          curl -L -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --validate "dist/Vocal Realm.vst3"
+
+      - name: Zip
+        run: |
+          mv dist "Vocal Realm $VR_VERSION"
+          ditto -c -k --sequesterRsrc --keepParent "Vocal Realm $VR_VERSION" "VocalRealm-Mac-$VR_VERSION.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VocalRealm-Mac-${{ env.VR_VERSION }}
+          path: VocalRealm-Mac-*.zip
+
+      # A version tag (e.g. v1.1.0) publishes a release; the plugin sees it and offers the update
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: VocalRealm-Mac-*.zip
+          name: Vocal Realm ${{ env.VR_VERSION }}
+          body_path: CHANGELOG-latest.md
