@@ -28,6 +28,7 @@ namespace lw
         juce::int64 wordEnd = 0;
         FxType type = FxType::throwFx;
         bool enabled = true;
+        bool autoPlaced = false; // placed by auto effects; becomes false as soon as you touch it
 
         // Per-section settings. Negative values mean "follow the main knobs".
         float levelDb = 0.0f; // section level

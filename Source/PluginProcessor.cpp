@@ -7,7 +7,7 @@ namespace ids
 {
     static const juce::Identifier spots ("SPOTS"), spot ("SPOT"), engine ("ENGINE");
     static const juce::Identifier id ("id"), ws ("s"), we ("e"), type ("t"), on ("on"),
-                                  level ("lv"), choice ("ch"), amount ("am");
+                                  level ("lv"), choice ("ch"), amount ("am"), autoPlaced ("au");
     static const juce::Identifier desc ("desc"), state ("state");
     static const juce::Identifier sessionFile ("sessionFile"), vocalOffset ("vocalOffset"), vocalSr ("vocalSr"),
                                   vocalPpq ("vocalPpq"), vocalBpm ("vocalBpm"), bpmOverride ("bpmOverride");
@@ -78,7 +78,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VocalRealmProcessor::createL
     // Global
     p.push_back (std::make_unique<AudioParameterFloat>  (pid ("duck"), "Ducking", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
     p.push_back (std::make_unique<AudioParameterFloat>  (pid ("sensitivity"), "Sensitivity", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
-    p.push_back (std::make_unique<AudioParameterChoice> (pid ("density"), "Auto Density", StringArray { "Light", "Normal", "Busy" }, 1));
+    p.push_back (std::make_unique<AudioParameterChoice> (pid ("density"), "Auto Effects", StringArray { "Manual", "Light", "Normal", "Busy" }, 0));
     p.push_back (std::make_unique<AudioParameterFloat>  (pid ("minPause"), "Line Gap", NormalisableRange<float> (120.0f, 1500.0f, 1.0f, 0.5f), 300.0f, ms));
     p.push_back (std::make_unique<AudioParameterFloat>  (pid ("dry"), "Vocal Level", NormalisableRange<float> (-60.0f, 6.0f, 0.1f, 2.5f), 0.0f, db));
     p.push_back (std::make_unique<AudioParameterFloat>  (pid ("fxLevel"), "FX Level", NormalisableRange<float> (-60.0f, 6.0f, 0.1f, 2.5f), 0.0f, db));
@@ -450,10 +450,22 @@ void VocalRealmProcessor::analyzeAndPlaceSpots (bool undoable)
     s.minPauseMs = apvts.getRawParameterValue ("minPause")->load();
     auto lines = VocalAnalyzer::findLines (vocal->getReadPointer (0), vocal->getNumSamples(), vocalSampleRate, s);
     words = VocalAnalyzer::findWords (vocal->getReadPointer (0), vocal->getNumSamples(), vocalSampleRate, s);
-    const auto density = (VocalAnalyzer::Density) (int) apvts.getRawParameterValue ("density")->load();
-    auto spots = VocalAnalyzer::makeDefaultSpots (lines, vocalSampleRate, density);
-    for (auto& sp : spots)
-        sp.id = nextSpotId++;
+
+    // Your own sections (anything you added or touched) are always kept; only auto suggestions are replaced
+    std::vector<Spot> spots;
+    for (auto& sp : getSpots())
+        if (! sp.autoPlaced)
+            spots.push_back (sp);
+
+    const int densityIndex = (int) apvts.getRawParameterValue ("density")->load(); // 0 = Manual
+    if (densityIndex > 0)
+    {
+        for (auto sp : VocalAnalyzer::makeDefaultSpots (lines, vocalSampleRate, (VocalAnalyzer::Density) (densityIndex - 1)))
+        {
+            sp.id = nextSpotId++;
+            spots.push_back (sp);
+        }
+    }
     setSpots (spots, undoable);
 }
 
@@ -507,8 +519,11 @@ juce::String VocalRealmProcessor::getStatusText() const
             ++counts[(int) s.type];
 
     juce::String t = "Vocal " + formatTime (vocal != nullptr ? vocal->getNumSamples() / vocalSampleRate : 0.0)
-                   + "   |   " + juce::String (counts[0]) + " Delays   " + juce::String (counts[1]) + " Stutters   "
-                   + juce::String (counts[2]) + " Reverbs";
+                   + "   |   " + juce::String ((int) words.size()) + " words found   |   ";
+    if (counts[0] + counts[1] + counts[2] == 0)
+        t += "Highlight a word or section, then add a Delay, Stutter or Reverb";
+    else
+        t += juce::String (counts[0]) + " Delays   " + juce::String (counts[1]) + " Stutters   " + juce::String (counts[2]) + " Reverbs";
     if (std::abs (vocalSampleRate - getSampleRate()) > 1.0 && getSampleRate() > 0)
         t += "   |   Sample rate changed: re-capture";
     return t;
@@ -537,6 +552,7 @@ std::vector<Spot> VocalRealmProcessor::getSpots() const
         s.levelDb = (float) c.getProperty (ids::level, 0.0f);
         s.choice = (int) c.getProperty (ids::choice, -1);
         s.amount = (float) c.getProperty (ids::amount, -1.0f);
+        s.autoPlaced = (bool) c.getProperty (ids::autoPlaced, false);
         out.push_back (s);
     }
     std::sort (out.begin(), out.end(), [] (auto& a, auto& b) { return a.wordStart < b.wordStart; });
@@ -559,16 +575,25 @@ void VocalRealmProcessor::setSpots (const std::vector<Spot>& spots, bool undoabl
         c.setProperty (ids::level, s.levelDb, nullptr);
         c.setProperty (ids::choice, s.choice, nullptr);
         c.setProperty (ids::amount, s.amount, nullptr);
+        c.setProperty (ids::autoPlaced, s.autoPlaced, nullptr);
         tree.appendChild (c, um);
     }
     spotsChanged = true;
+}
+
+void VocalRealmProcessor::makeMine (juce::ValueTree& c)
+{
+    // once you touch a section it's yours: auto effects will never replace or remove it
+    if ((bool) c.getProperty (ids::autoPlaced, false))
+        c.setProperty (ids::autoPlaced, false, &undoManager);
 }
 
 void VocalRealmProcessor::toggleSpot (int id)
 {
     auto c = spotsTree().getChildWithProperty (ids::id, id);
     if (! c.isValid()) return;
-    undoManager.beginNewTransaction ("Toggle spot");
+    undoManager.beginNewTransaction ("Toggle section");
+    makeMine (c);
     c.setProperty (ids::on, ! (bool) c[ids::on], &undoManager);
 }
 
@@ -577,6 +602,7 @@ void VocalRealmProcessor::setSpotType (int id, FxType t)
     auto c = spotsTree().getChildWithProperty (ids::id, id);
     if (! c.isValid()) return;
     undoManager.beginNewTransaction ("Change section");
+    makeMine (c);
     if ((int) c[ids::type] != (int) t)
     {
         c.setProperty (ids::choice, -1, &undoManager);
@@ -591,7 +617,7 @@ void VocalRealmProcessor::removeSpot (int id)
     auto tree = spotsTree();
     auto c = tree.getChildWithProperty (ids::id, id);
     if (! c.isValid()) return;
-    undoManager.beginNewTransaction ("Remove spot");
+    undoManager.beginNewTransaction ("Remove section");
     tree.removeChild (c, &undoManager);
 }
 
@@ -608,6 +634,7 @@ int VocalRealmProcessor::addSpot (juce::int64 wordStart, juce::int64 wordEnd, Fx
     c.setProperty (ids::level, 0.0f, nullptr);
     c.setProperty (ids::choice, -1, nullptr);
     c.setProperty (ids::amount, -1.0f, nullptr);
+    c.setProperty (ids::autoPlaced, false, nullptr);
     spotsTree().appendChild (c, &undoManager);
     return newId;
 }
@@ -615,13 +642,16 @@ int VocalRealmProcessor::addSpot (juce::int64 wordStart, juce::int64 wordEnd, Fx
 void VocalRealmProcessor::setSpotEnabled (int id, bool on)
 {
     auto c = spotsTree().getChildWithProperty (ids::id, id);
-    if (c.isValid()) c.setProperty (ids::on, on, &undoManager);
+    if (! c.isValid()) return;
+    makeMine (c);
+    c.setProperty (ids::on, on, &undoManager);
 }
 
 void VocalRealmProcessor::setSpotRange (int id, juce::int64 start, juce::int64 end)
 {
     auto c = spotsTree().getChildWithProperty (ids::id, id);
     if (! c.isValid() || end - start < 64) return;
+    makeMine (c);
     c.setProperty (ids::ws, start, &undoManager);
     c.setProperty (ids::we, end, &undoManager);
 }
@@ -629,19 +659,25 @@ void VocalRealmProcessor::setSpotRange (int id, juce::int64 start, juce::int64 e
 void VocalRealmProcessor::setSpotLevel (int id, float db)
 {
     auto c = spotsTree().getChildWithProperty (ids::id, id);
-    if (c.isValid()) c.setProperty (ids::level, juce::jlimit (-30.0f, 12.0f, db), &undoManager);
+    if (! c.isValid()) return;
+    makeMine (c);
+    c.setProperty (ids::level, juce::jlimit (-30.0f, 12.0f, db), &undoManager);
 }
 
 void VocalRealmProcessor::setSpotChoice (int id, int choice)
 {
     auto c = spotsTree().getChildWithProperty (ids::id, id);
-    if (c.isValid()) c.setProperty (ids::choice, choice, &undoManager);
+    if (! c.isValid()) return;
+    makeMine (c);
+    c.setProperty (ids::choice, choice, &undoManager);
 }
 
 void VocalRealmProcessor::setSpotAmount (int id, float amount)
 {
     auto c = spotsTree().getChildWithProperty (ids::id, id);
-    if (c.isValid()) c.setProperty (ids::amount, amount, &undoManager);
+    if (! c.isValid()) return;
+    makeMine (c);
+    c.setProperty (ids::amount, amount, &undoManager);
 }
 
 lw::Spot VocalRealmProcessor::getSpot (int id) const
@@ -656,8 +692,13 @@ void VocalRealmProcessor::setAllSpots (FxType t, bool enabled)
 {
     undoManager.beginNewTransaction (enabled ? "All on" : "All off");
     for (auto c : spotsTree())
+    {
         if ((int) c[ids::type] == (int) t)
+        {
+            makeMine (c);
             c.setProperty (ids::on, enabled, &undoManager);
+        }
+    }
 }
 
 void VocalRealmProcessor::valueTreePropertyChanged (juce::ValueTree& t, const juce::Identifier&)

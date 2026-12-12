@@ -284,6 +284,7 @@ std::vector<Spot> VocalAnalyzer::makeDefaultSpots (const std::vector<Line>& line
                 break;
         }
 
+        swell.autoPlaced = end.autoPlaced = true;
         spots.push_back (swell);
         spots.push_back (end);
     }

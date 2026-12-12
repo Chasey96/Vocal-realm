@@ -11,8 +11,10 @@
 
 1. Put **Vocal Realm last** on your vocal track.
 2. **Press play and let the song run once.** The plugin listens. Press stop when the vocal is done.
-3. It finds the last word of every line and places **delays**, **stutters** and **reverse reverb swells** on its own.
-4. Play the song again and you'll hear the effects.
+3. It finds every word. **Nothing is added to your vocal yet: you're in control.**
+4. Highlight a word or section and press **+ DELAY / + STUTTER / + REVERB** (or D / S / R). Play it back and you'll hear exactly what you placed.
+
+Want suggestions? Set **Auto effects** (bottom left) to **Light**, **Normal** or **Busy** and Vocal Realm will also place effects on line endings for you. Anything you add or change yourself is never replaced or removed by the suggestions, and **Manual** removes the suggestions you haven't touched.
 
 You can also **drag a vocal file** (WAV, AIFF, FLAC, MP3) onto the window instead of playing the song.
 
@@ -35,7 +37,7 @@ Every word is detected and shown as a little bar under the effect lanes.
 
 A small dot on a tag means that section has its own settings. Section settings set to **Main** follow the knobs in the panels below, so you can change every delay at once and still give one word its own timing.
 
-**Auto amount** (Light / Normal / Busy) sets how many effects Vocal Realm places on its own when it finds the words.
+**Auto effects** is **Manual** by default (you place everything). Light / Normal / Busy add suggestions on top of your own sections.
 
 ### Effects
 * **Delays:** echoes on the last word of a line (or any section you pick). Timing (1/16 to 1/2 dotted), Style (Clean, Phone, Tape, Dark, Lo-Fi), Feedback, Tone, Width (up to ping-pong), Mix.
@@ -62,7 +64,7 @@ When a new version comes out, a green bar appears at the top of the plugin. Tap 
 * Settings, spots and your chosen plugins are saved in the project, with undo and redo.
 * The captured vocal is kept in *Music > Vocal Realm > Sessions* so the project reopens instantly. Don't delete that folder for songs you're still working on.
 * The tempo follows your DAW. Double-click the BPM box to type a different one, or type 0 to follow the DAW again.
-* Changing **Sensitivity** or **Line gap** finds the words again. Use undo if you liked the old spots better.
+* Changing **Sensitivity** or **Line gap** (or pressing **FIND WORDS**) finds the words again. Your own sections are kept.
 * Re-record the vocal? Hit **CAPTURE** and play the song once more.
 
 ## Build it yourself

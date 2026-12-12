@@ -122,6 +122,7 @@ private:
     void renderFinished (std::unique_ptr<lw::RenderedFx>);
     void finishCapture();
     void ensureCaptureChunks();
+    void makeMine (juce::ValueTree& spot);
     float* allocateChunk (int index);
     void freeCaptureChunks();
     void saveSessionAudio();

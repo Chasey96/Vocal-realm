@@ -381,7 +381,7 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
       duck (p.apvts, "duck", "Ducking", colours::reverbCol),
       dryLevel (p.apvts, "dry", "Vocal", colours::vocal),
       fxLevel (p.apvts, "fxLevel", "FX", colours::throwCol),
-      density (p.apvts, "density", "Auto amount", colours::text),
+      density (p.apvts, "density", "Auto effects", colours::text),
       allFx (p, [&p] { return p.exportAudio (VocalRealmProcessor::ExportWhat::allFx); }, "DRAG ALL FX", colours::text),
       vocalPlusFx (p, [&p] { return p.exportAudio (VocalRealmProcessor::ExportWhat::vocalPlusFx); }, "DRAG VOCAL + FX", colours::vocal)
 {
@@ -416,7 +416,7 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
     soloButton.setTooltip ("Hear only the effects, without the vocal");
     soloAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "fxSolo", soloButton);
 
-    redetectButton.setTooltip ("Find the words again with the current Sensitivity and Line gap");
+    redetectButton.setTooltip ("Find the words again with the current Sensitivity and Line gap. Your own sections are kept.");
     redetectButton.onClick = [this] { proc.redetect(); };
 
     status.setFont (uiFont (13.5f));
@@ -448,11 +448,12 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
 
     for (auto* k : { &sensitivity, &lineGap, &duck, &dryLevel, &fxLevel })
         addAndMakeVisible (k);
-    sensitivity.slider.setTooltip ("Higher finds quieter words. Changing it finds the words again.");
+    sensitivity.slider.setTooltip ("Higher finds quieter words. Changing it finds the words again (your own sections are kept).");
     lineGap.slider.setTooltip ("How long a pause has to be to end a line. Changing it finds the words again.");
     duck.slider.setTooltip ("Pushes the delays and reverbs down while you're rapping, so the words stay clear");
     addAndMakeVisible (density);
-    density.box.setTooltip ("How many effects Vocal Realm places by itself: Light, Normal or Busy. Changing it places them again.");
+    density.box.setTooltip ("Manual: Vocal Realm only finds the words and you place every effect yourself. "
+                            "Light / Normal / Busy: it also suggests effects. Sections you added or changed are never replaced.");
     addAndMakeVisible (allFx);
     addAndMakeVisible (vocalPlusFx);
 

@@ -108,6 +108,36 @@ int main (int argc, char** argv)
     juce::Random rnd (99);
     auto song = makeVocal (sr, 40.0, truth, rnd);
 
+    auto findParam = [] (juce::AudioPluginInstance& p, const juce::String& name) -> juce::AudioProcessorParameter*
+    {
+        for (auto* prm : p.getParameters()) if (prm->getName (64) == name) return prm;
+        return nullptr;
+    };
+
+    std::printf ("\n== Manual mode (the default): nothing is added on its own ==\n");
+    {
+        auto manual = vst3.createInstanceFromDescription (*found[0], sr, 512, err);
+        TestPlayHead mph;
+        manual->setPlayHead (&mph);
+        manual->prepareToPlay (sr, 512);
+        auto* dens = findParam (*manual, "Auto Effects");
+        CHECK (dens != nullptr && dens->getCurrentValueAsText() == "Manual", "Auto Effects defaults to Manual");
+        idle (*manual, mph, 200);
+        play (*manual, mph, song, true);
+        idle (*manual, mph, 3000);
+        auto out = play (*manual, mph, song, false);
+        float diff = 0.0f;
+        for (int i = 0; i < song.getNumSamples(); ++i)
+            diff = juce::jmax (diff, std::abs (out.getSample (0, i) - song.getSample (0, i)));
+        std::printf ("  after capture in Manual, max difference from the dry vocal: %.6f\n", diff);
+        CHECK (diff < 1.0e-4f, "Manual: the vocal is untouched until you add effects yourself");
+        manual->releaseResources();
+    }
+
+    // the rest of the tests use the suggestions
+    if (auto* dens = findParam (*plugin, "Auto Effects"))
+        dens->setValueNotifyingHost (dens->getValueForText ("Normal"));
+
     std::printf ("\n== First play-through (capture) ==\n");
     idle (*plugin, ph, 200);
     auto pass1 = play (*plugin, ph, song, true);
@@ -157,9 +187,7 @@ int main (int argc, char** argv)
 
     // FX solo removes the dry vocal
     {
-        auto* solo = [&]() -> juce::AudioProcessorParameter* {
-            for (auto* prm : plugin->getParameters()) if (prm->getName (64) == "FX Solo") return prm;
-            return nullptr; }();
+        auto* solo = findParam (*plugin, "FX Solo");
         CHECK (solo != nullptr, "FX Solo parameter exposed to the DAW");
         if (solo != nullptr)
         {

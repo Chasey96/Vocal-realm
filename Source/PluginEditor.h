@@ -90,7 +90,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::TextButton captureButton, loadButton { "LOAD FILE" }, pluginsButton { "MY PLUGINS" },
-                     undoButton { "UNDO" }, redoButton { "REDO" }, soloButton { "FX SOLO" }, redetectButton { "RE-DETECT" };
+                     undoButton { "UNDO" }, redoButton { "REDO" }, soloButton { "FX SOLO" }, redetectButton { "FIND WORDS" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> soloAttachment;
     juce::Label status, hint, bpmLabel;
 

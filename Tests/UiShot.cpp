@@ -104,6 +104,24 @@ int main (int argc, char** argv)
         pump (600);
         std::printf ("sections before %d, after + THROW %d\n", (int) before, (int) proc->getSpots().size());
 
+        // your own sections must survive finding words again and switching the auto setting
+        {
+            const int mine = (int) proc->getSpots().size();
+            proc->redetect();
+            pump (300);
+            const int afterFind = (int) proc->getSpots().size();
+            auto* dens = proc->apvts.getParameter ("density");
+            dens->setValueNotifyingHost (dens->getValueForText ("Busy"));
+            pump (800);
+            int auto_ = 0, own = 0;
+            for (auto& sp : proc->getSpots()) (sp.autoPlaced ? auto_ : own)++;
+            dens->setValueNotifyingHost (dens->getValueForText ("Manual"));
+            pump (800);
+            const int afterManual = (int) proc->getSpots().size();
+            std::printf ("PROTECT mine=%d afterFind=%d busy(auto=%d own=%d) backToManual=%d -> %s\n", mine, afterFind, auto_, own, afterManual,
+                         (afterFind == mine && own == mine && auto_ > 0 && afterManual == mine) ? "OK" : "PROBLEM");
+        }
+
         // open the new section's settings
         int newest = -1;
         for (auto& sp : proc->getSpots()) newest = juce::jmax (newest, sp.id);
