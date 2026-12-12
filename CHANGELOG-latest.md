@@ -1,7 +1,6 @@
-Vocal Realm 1.1.0
+Vocal Realm 1.2.0
 
-- **New modern look:** Inter typeface, ring knobs, pill switches, smooth gradient waveform, card layout, grouped Words / Output / Export controls
-- **Play any part from inside the plugin:** click the ruler to set where playback starts, press play or Space, loop a highlighted section with LOOP
-- **No starting over:** playing a part of the song Vocal Realm hasn't heard yet adds it when you stop; your sections stay put
-- **Automate like any plugin:** Mix, Tone, Delay Width, Ducking, Vocal, FX, FX Solo and each effect's On switch now run live, so Ableton automation works anywhere in the song
-- Tone, Width and Ducking changes no longer need a re-render (instant)
+- **UPDATES button** at the top of the plugin: checks for a new version right away
+- **One-click install:** when there's an update, press Install and Vocal Realm downloads it and replaces itself (VST3 and AU). Restart Ableton to use it
+- The green update bar now has an INSTALL button too
+- The version number is shown under the logo

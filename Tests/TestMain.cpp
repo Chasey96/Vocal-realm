@@ -3,6 +3,7 @@
 #include "VocalAnalyzer.h"
 #include "FxRenderer.h"
 #include "HostedSlot.h"
+#include "UpdateChecker.h"
 
 using namespace lw;
 
@@ -361,6 +362,55 @@ int main (int argc, char** argv)
         std::printf ("  3 min song, %d spots all on: render %.0f ms, effect audio in memory %.1f MB\n",
                      (int) r3.spots.size(), ms, bytes / 1048576.0);
         CHECK (ms < 4000.0, "3-minute song renders in under 4 s on this slow 2-core box");
+    }
+
+    std::printf ("\n== Updates ==\n");
+    {
+        CHECK (UpdateChecker::isNewer ("1.2.0", "1.1.0") && UpdateChecker::isNewer ("v1.10.0", "1.9.9")
+               && ! UpdateChecker::isNewer ("1.1.0", "1.1.0") && ! UpdateChecker::isNewer ("1.0.9", "1.1"), "version comparison");
+
+        const auto info = UpdateChecker::parseRelease (R"({"tag_name":"v1.2.0","html_url":"https://github.com/x/y/releases/tag/v1.2.0",
+            "assets":[{"name":"notes.txt","browser_download_url":"https://e/notes.txt"},
+                      {"name":"VocalRealm-Mac-1.2.0.zip","browser_download_url":"https://e/VocalRealm-Mac-1.2.0.zip"}]})");
+        CHECK (info.version == "1.2.0" && info.downloadUrl == "https://e/VocalRealm-Mac-1.2.0.zip", "release info read from GitHub's answer");
+
+        // a fake release zip laid out like the real one
+        auto root = juce::File::createTempFile ("vr_update_test");
+        root.createDirectory();
+        auto stage = root.getChildFile ("stage/Vocal Realm 1.2.0");
+        stage.getChildFile ("Vocal Realm.vst3/Contents/MacOS").createDirectory();
+        stage.getChildFile ("Vocal Realm.vst3/Contents/MacOS/Vocal Realm").replaceWithText ("new vst3");
+        stage.getChildFile ("Vocal Realm.component/Contents/MacOS").createDirectory();
+        stage.getChildFile ("Vocal Realm.component/Contents/MacOS/Vocal Realm").replaceWithText ("new au");
+        root.getChildFile ("stage/__MACOSX/Vocal Realm 1.2.0/Vocal Realm.vst3").createDirectory();
+        juce::ZipFile::Builder zb;
+        for (auto& f : root.getChildFile ("stage").findChildFiles (juce::File::findFiles, true))
+            zb.addFile (f, 9, f.getRelativePathFrom (root.getChildFile ("stage")));
+        auto zip = root.getChildFile ("release.zip");
+        {
+            juce::FileOutputStream os (zip);
+            zb.writeToStream (os, nullptr);
+        }
+
+        auto vst3 = root.getChildFile ("Plug-Ins/VST3"), au = root.getChildFile ("Plug-Ins/Components");
+        vst3.getChildFile ("Vocal Realm.vst3/Contents/MacOS").createDirectory();
+        vst3.getChildFile ("Vocal Realm.vst3/Contents/MacOS/Vocal Realm").replaceWithText ("old vst3");
+        vst3.getChildFile ("Vocal Realm.vst3/Contents/stale.txt").replaceWithText ("left over from the old version");
+
+        juce::String msg;
+        const bool ok = UpdateChecker::installFromZip (zip, root.getChildFile ("work"), vst3, au, msg);
+        const auto v = vst3.getChildFile ("Vocal Realm.vst3/Contents/MacOS/Vocal Realm").loadFileAsString();
+        const auto a = au.getChildFile ("Vocal Realm.component/Contents/MacOS/Vocal Realm").loadFileAsString();
+        std::printf ("  install: ok=%d, vst3='%s', au='%s', stale file gone=%d %s\n", (int) ok, v.toRawUTF8(), a.toRawUTF8(),
+                     (int) ! vst3.getChildFile ("Vocal Realm.vst3/Contents/stale.txt").exists(), msg.toRawUTF8());
+        CHECK (ok && v == "new vst3" && a == "new au", "update replaces the VST3 and AU");
+        CHECK (! vst3.getChildFile ("Vocal Realm.vst3/Contents/stale.txt").exists(), "old version's files are fully replaced");
+
+        juce::String msg2;
+        CHECK (! UpdateChecker::installFromZip (root.getChildFile ("missing.zip"), root.getChildFile ("work"), vst3, au, msg2)
+               && vst3.getChildFile ("Vocal Realm.vst3/Contents/MacOS/Vocal Realm").loadFileAsString() == "new vst3",
+               "a broken download leaves the installed plugin alone");
+        root.deleteRecursively();
     }
 
     std::printf ("\n== Hosting a third-party plugin ==\n");

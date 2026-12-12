@@ -483,7 +483,11 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
     updateButton.setColour (juce::TextButton::buttonColourId, colours::bg);
     updateLater.setColour (juce::TextButton::buttonColourId, colours::stutterCol.darker (0.2f));
     updateLater.setColour (juce::TextButton::textColourOffId, colours::bg);
-    updateButton.onClick = [this] { juce::URL (update.downloadUrl).launchInDefaultBrowser(); };
+    updateButton.onClick = [this] { startInstall (update); };
+
+    checkUpdatesButton.setTooltip ("Check for a new version of Vocal Realm and install it");
+    checkUpdatesButton.onClick = [this] { checkForUpdatesNow(); };
+    addAndMakeVisible (checkUpdatesButton);
     updateLater.onClick = [this]
     {
         updates.skipVersion (*proc.getSettings(), update.version);
@@ -516,6 +520,100 @@ VocalRealmEditor::~VocalRealmEditor()
     proc.removeChangeListener (this);
     pluginManager = nullptr;
     setLookAndFeel (nullptr);
+}
+
+void VocalRealmEditor::showMessage (const juce::String& title, const juce::String& text)
+{
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::NoIcon)
+                                      .withTitle (title)
+                                      .withMessage (text)
+                                      .withButton ("OK")
+                                      .withAssociatedComponent (this),
+                                  nullptr);
+}
+
+void VocalRealmEditor::checkForUpdatesNow()
+{
+    if (installing) return;
+    checkUpdatesButton.setButtonText ("CHECKING...");
+    checkUpdatesButton.setEnabled (false);
+
+    juce::Component::SafePointer<VocalRealmEditor> safe (this);
+    updates.checkNow (*proc.getSettings(), [safe] (UpdateChecker::Info info, bool ok)
+    {
+        if (safe == nullptr) return;
+        auto& self = *safe;
+        self.checkUpdatesButton.setButtonText ("UPDATES");
+        self.checkUpdatesButton.setEnabled (true);
+
+        if (UpdateChecker::repo().isEmpty())
+            self.showMessage ("Updates", "This copy of Vocal Realm was built without an update source.");
+        else if (! ok)
+            self.showMessage ("Updates", "Couldn't reach the update server. Check your internet connection and try again.");
+        else if (UpdateChecker::isNewer (info.version, UpdateChecker::currentVersion()))
+            self.askToInstall (info);
+        else
+            self.showMessage ("You're up to date", "You have the latest version: Vocal Realm " + UpdateChecker::currentVersion() + ".");
+    });
+}
+
+void VocalRealmEditor::askToInstall (const UpdateChecker::Info& info)
+{
+    showUpdate (info);
+    juce::Component::SafePointer<VocalRealmEditor> safe (this);
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::NoIcon)
+                                      .withTitle ("Vocal Realm " + info.version + " is available")
+                                      .withMessage ("You have " + UpdateChecker::currentVersion() + ". Install the new version now? "
+                                                    "It takes a few seconds; restart Ableton afterwards to use it. Your projects stay as they are.")
+                                      .withButton ("Install")
+                                      .withButton ("Not now")
+                                      .withAssociatedComponent (this),
+                                  [safe, info] (int result)
+                                  {
+                                      if (safe != nullptr && result == 1)
+                                          safe->startInstall (info);
+                                  });
+}
+
+void VocalRealmEditor::startInstall (const UpdateChecker::Info& info)
+{
+    if (installing || ! info.isValid()) return;
+    installing = true;
+    checkUpdatesButton.setEnabled (false);
+    checkUpdatesButton.setButtonText ("INSTALLING...");
+    updateButton.setEnabled (false);
+
+    juce::Component::SafePointer<VocalRealmEditor> safe (this);
+    updates.install (info,
+        [safe] (float p)
+        {
+            if (safe == nullptr) return;
+            const auto txt = "INSTALLING " + juce::String (juce::roundToInt (p * 100.0f)) + "%";
+            safe->checkUpdatesButton.setButtonText (txt);
+            safe->updateButton.setButtonText (juce::String (juce::roundToInt (p * 100.0f)) + "%");
+        },
+        [safe, info] (bool ok, juce::String message)
+        {
+            if (safe == nullptr) return;
+            auto& self = *safe;
+            self.installing = false;
+            self.checkUpdatesButton.setEnabled (true);
+            self.checkUpdatesButton.setButtonText ("UPDATES");
+            self.updateButton.setEnabled (true);
+            self.updateButton.setButtonText ("INSTALL");
+            if (ok)
+            {
+                self.showUpdate ({});
+                self.showMessage ("Update installed", message);
+            }
+            else
+            {
+                self.showMessage ("Update didn't finish", message + "\n\nYou can also download it from the release page in your browser.");
+                juce::URL (info.pageUrl.isNotEmpty() ? info.pageUrl : info.downloadUrl).launchInDefaultBrowser();
+            }
+        });
 }
 
 void VocalRealmEditor::togglePlay()
@@ -555,7 +653,7 @@ void VocalRealmEditor::showUpdate (const UpdateChecker::Info& info)
 {
     update = info;
     const bool show = info.version.isNotEmpty();
-    updateLabel.setText (show ? "Vocal Realm " + info.version + " is out. Download it, then run the installer again." : juce::String(),
+    updateLabel.setText (show ? "Vocal Realm " + info.version + " is out. Install it with one click, then restart Ableton." : juce::String(),
                          juce::dontSendNotification);
     for (auto* c : std::initializer_list<juce::Component*> { &updateLabel, &updateButton, &updateLater })
         c->setVisible (show);
@@ -731,7 +829,7 @@ void VocalRealmEditor::paint (juce::Graphics& g)
     g.drawText ("REALM", logo.withTrimmedLeft (vocalW), juce::Justification::centredLeft);
     g.setColour (textDim);
     g.setFont (labelFont (9.0f));
-    g.drawText ("BY CHASEY ENT", 21, 42 + logoArea, 200, 12, juce::Justification::centredLeft);
+    g.drawText ("BY CHASEY ENT    V" + UpdateChecker::currentVersion(), 21, 42 + logoArea, 220, 12, juce::Justification::centredLeft);
 
     // footer groups
     auto group = [&g] (juce::Rectangle<int> area, const char* name)
@@ -788,12 +886,12 @@ void VocalRealmEditor::resized()
         timeLabel.setBounds (tr);
     }
     {
-        const int wanted[] = { 88, 80, 60, 60, 108, 92, 104 };
-        juce::Component* comps[] = { &bpmLabel, &soloButton, &redoButton, &undoButton, &pluginsButton, &loadButton, &captureButton };
+        const int wanted[] = { 88, 80, 60, 60, 92, 108, 92, 104 };
+        juce::Component* comps[] = { &bpmLabel, &soloButton, &redoButton, &undoButton, &checkUpdatesButton, &pluginsButton, &loadButton, &captureButton };
         int total = 0;
         for (int w : wanted) total += w + 8;
         const float scale = juce::jmin (1.0f, (float) header.getWidth() / (float) total);
-        for (int i = 0; i < 7; ++i)
+        for (int i = 0; i < 8; ++i)
         {
             comps[i]->setBounds (header.removeFromRight ((int) ((float) wanted[i] * scale)).withSizeKeepingCentre ((int) ((float) wanted[i] * scale), 32));
             header.removeFromRight ((int) (8.0f * scale));

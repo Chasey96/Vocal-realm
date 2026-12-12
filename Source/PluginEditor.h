@@ -138,9 +138,15 @@ private:
     // update notice
     UpdateChecker updates;
     juce::Label updateLabel;
-    juce::TextButton updateButton { "DOWNLOAD" }, updateLater { "LATER" };
+    juce::TextButton updateButton { "INSTALL" }, updateLater { "LATER" };
+    juce::TextButton checkUpdatesButton { "UPDATES" };
     UpdateChecker::Info update;
+    bool installing = false;
     void showUpdate (const UpdateChecker::Info&);
+    void checkForUpdatesNow();
+    void askToInstall (const UpdateChecker::Info&);
+    void startInstall (const UpdateChecker::Info&);
+    void showMessage (const juce::String& title, const juce::String& text);
 
     std::unique_ptr<juce::DocumentWindow> pluginManager;
     std::unique_ptr<juce::FileChooser> chooser;

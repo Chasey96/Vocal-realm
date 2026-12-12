@@ -74,7 +74,9 @@ Reverse swells work through your reverb plugin too. Your plugin and its settings
 Drag **DRAG DELAYS / STUTTERS / REVERBS / ALL FX** straight into your DAW's timeline. Every file starts at **bar 1**, so drop it at the very start of the song and it lines up. **DRAG VOCAL + FX** gives you the full printed vocal. Click a tile instead of dragging to see the file in Finder (saved in *Music > Vocal Realm > Exports*).
 
 ### Updates
-When a new version comes out, a green bar appears at the top of the plugin. Tap **DOWNLOAD**, open the zip and run **Install Vocal Realm.command** again. Your projects and settings stay as they are.
+Click **UPDATES** at the top of the plugin. If there's a new version, press **Install**: Vocal Realm downloads it and replaces itself (VST3 and AU) in a few seconds. Restart Ableton to use it. Your projects and settings stay as they are.
+
+Vocal Realm also checks once a day on its own; when a new version is out, a green bar appears at the top with an **INSTALL** button.
 
 ### Good to know
 * Settings, spots and your chosen plugins are saved in the project, with undo and redo.
