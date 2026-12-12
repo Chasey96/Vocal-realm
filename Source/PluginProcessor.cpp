@@ -19,7 +19,9 @@ namespace
 
     bool isLiveOnlyParam (const juce::String& id)
     {
-        return id.endsWith ("Mix") || id.endsWith ("On") || id == "dry" || id == "fxLevel" || id == "fxSolo";
+        // these are applied in real time, so they can be automated in the DAW without re-rendering
+        return id.endsWith ("Mix") || id.endsWith ("On") || id.endsWith ("Tone") || id == "throwWidth"
+            || id == "duck" || id == "dry" || id == "fxLevel" || id == "fxSolo";
     }
 
     juce::String formatTime (double seconds)
@@ -106,6 +108,11 @@ VocalRealmProcessor::VocalRealmProcessor()
     pDry        = apvts.getRawParameterValue ("dry");
     pFxLevel    = apvts.getRawParameterValue ("fxLevel");
     pFxSolo     = apvts.getRawParameterValue ("fxSolo");
+    pThrowTone  = apvts.getRawParameterValue ("throwTone");
+    pStutterTone = apvts.getRawParameterValue ("stutterTone");
+    pReverbTone = apvts.getRawParameterValue ("reverbTone");
+    pWidth      = apvts.getRawParameterValue ("throwWidth");
+    pDuck       = apvts.getRawParameterValue ("duck");
 
     for (auto* param : getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
@@ -166,9 +173,28 @@ bool VocalRealmProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
 
 void VocalRealmProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    fxScratch.setSize (2, juce::jmax (512, samplesPerBlock), false, false, true);
+    const int maxBlock = juce::jmax (512, samplesPerBlock);
+    fxScratch.setSize (2, maxBlock, false, false, true);
+    for (auto& st : stemScratch)
+        st.setSize (2, maxBlock, false, false, true);
+    scScratch.assign ((size_t) maxBlock * 2, 0.0f);
+    liveStage.prepare (sampleRate);
     if (captureArmed && capMax.load() < 0)
         captureSampleRate = sampleRate;
+}
+
+lw::LiveParams VocalRealmProcessor::readLiveParams() const
+{
+    LiveParams p;
+    p.tone[0] = pThrowTone->load();
+    p.tone[1] = pStutterTone->load();
+    p.tone[2] = pReverbTone->load();
+    p.width = pWidth->load();
+    p.duck = pDuck->load();
+    p.gain[0] = pThrowOn->load()   > 0.5f ? 2.0f * juce::square (pThrowMix->load())   : 0.0f;
+    p.gain[1] = pStutterOn->load() > 0.5f ? 2.0f * juce::square (pStutterMix->load()) : 0.0f;
+    p.gain[2] = pReverbOn->load()  > 0.5f ? 2.0f * juce::square (pReverbMix->load())  : 0.0f;
+    return p;
 }
 
 //==============================================================================
@@ -206,65 +232,111 @@ void VocalRealmProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     hostPlaying = playing;
     lastTimeInSamples = t;
     lastBlockMs = juce::Time::getMillisecondCounter();
+    if (playing && previewPlaying.load())
+        previewPlaying = false; // the DAW took over
 
-    // ---- capture the vocal ----------------------------------------------------------
-    const bool armed = captureArmed.load();
-    if (armed && playing && t >= 0 && numIn > 0)
+    if ((int) scScratch.size() < n)
+        scScratch.resize ((size_t) n); // only if the host sends a bigger block than promised
+    float* sc = scScratch.data();      // dry vocal (mono) for capture and ducking
     {
-        if (capRefSample.load() < 0 && ppq.hasValue())
+        const float* a = numIn > 0 ? buffer.getReadPointer (0) : nullptr;
+        const float* b = numIn > 1 ? buffer.getReadPointer (1) : a;
+        for (int i = 0; i < n; ++i)
+            sc[i] = a == nullptr ? 0.0f : (numIn > 1 ? 0.5f * (a[i] + b[i]) : a[i]);
+    }
+
+    // ---- capture: the whole song when armed, or just new parts once a vocal exists ----
+    const bool armed = captureArmed.load();
+    const bool extending = ! armed && extendAllowed.load() && std::abs (extendSampleRate.load() - getSampleRate()) < 1.0;
+    if ((armed || extending) && playing && t >= 0 && numIn > 0)
+    {
+        if (armed && capRefSample.load() < 0 && ppq.hasValue())
         {
             capRefPpq = *ppq;
             capRefSample = t;
             lastHostHadPpq = true;
         }
 
-        const float* a = buffer.getReadPointer (0);
-        const float* b = numIn > 1 ? buffer.getReadPointer (1) : a;
+        const auto exA = extendStart.load(), exB = extendEnd.load();
+        juce::int64 wroteLo = -1, wroteHi = -1;
         int missed = 0;
         for (int i = 0; i < n; ++i)
         {
             const juce::int64 idx = t + i;
+            if (extending && idx >= exA && idx < exB)
+                continue; // already have this part
             const juce::int64 chunk = idx / chunkSize;
             if (chunk >= numChunks) break;
             float* c = captureChunks[(size_t) chunk].load (std::memory_order_acquire);
             if (c == nullptr && isNonRealtime())
                 c = allocateChunk ((int) chunk); // offline bounce: allocating here can't cause dropouts
             if (c == nullptr) { ++missed; continue; }
-            c[idx % chunkSize] = numIn > 1 ? 0.5f * (a[i] + b[i]) : a[i];
+            c[idx % chunkSize] = sc[i];
+            if (wroteLo < 0) wroteLo = idx;
+            wroteHi = idx;
         }
         if (missed > 0) capMissed += missed;
 
-        const auto lo = capMin.load(), hi = capMax.load();
-        if (lo < 0 || t < lo) capMin = t;
-        if (t + n - 1 > hi)   capMax = t + n - 1;
+        if (wroteLo >= 0)
+        {
+            const auto lo = capMin.load(), hi = capMax.load();
+            if (lo < 0 || wroteLo < lo) capMin = wroteLo;
+            if (wroteHi > hi)           capMax = wroteHi;
+        }
     }
 
-    // ---- dry vocal -------------------------------------------------------------------
+    // ---- in-plugin preview (the DAW is stopped) ---------------------------------
+    const bool preview = ! playing && previewPlaying.load();
+
     const bool solo = pFxSolo->load() > 0.5f;
     const float targetDry = solo ? 0.0f : juce::Decibels::decibelsToGain (pDry->load(), -59.9f);
-    for (int ch = 0; ch < numOut; ++ch)
-        buffer.applyGainRamp (ch, 0, n, smoothedDry, targetDry);
-    smoothedDry = targetDry;
-
-    // ---- effects ------------------------------------------------------------------------
     const float targetFx = juce::Decibels::decibelsToGain (pFxLevel->load(), -59.9f);
-    if (! armed && playing && t >= 0)
+
+    if (! preview)
+    {
+        for (int ch = 0; ch < numOut; ++ch)
+            buffer.applyGainRamp (ch, 0, n, smoothedDry, targetDry);
+    }
+
+    const bool wantFx = (! armed && playing && t >= 0) || preview;
+    bool didFx = false;
+    if (wantFx)
     {
         const juce::SpinLock::ScopedTryLockType sl (fxLock);
         if (sl.isLocked() && liveFx != nullptr && std::abs (liveFx->sampleRate - getSampleRate()) < 1.0)
         {
-            const float gains[numFxTypes] = {
-                pThrowOn->load()   > 0.5f ? 2.0f * juce::square (pThrowMix->load())   : 0.0f,
-                pStutterOn->load() > 0.5f ? 2.0f * juce::square (pStutterMix->load()) : 0.0f,
-                pReverbOn->load()  > 0.5f ? 2.0f * juce::square (pReverbMix->load())  : 0.0f };
+            didFx = true;
+            const juce::int64 base = preview ? previewPos.load() : t - liveFx->vocalOffset;
+            if (base != expectedNextPos)
+                liveStage.reset(); // the playhead jumped: start the live stage fresh, like a normal plugin
+            expectedNextPos = base + n;
 
+            if (preview)
+            {
+                // play the captured vocal itself
+                const auto* v = liveFx->vocal != nullptr ? liveFx->vocal.get() : nullptr;
+                const auto vlen = v != nullptr ? (juce::int64) v->getNumSamples() : 0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const auto vi = base + i;
+                    sc[i] = (v != nullptr && vi >= 0 && vi < vlen) ? v->getSample (0, (int) vi) : 0.0f;
+                    const float g = smoothedDry + (targetDry - smoothedDry) * (float) (i + 1) / (float) n;
+                    for (int ch = 0; ch < numOut; ++ch)
+                        buffer.setSample (ch, i, sc[i] * g);
+                }
+            }
+
+            const auto params = readLiveParams();
             for (int done = 0; done < n;)
             {
                 const int len = juce::jmin (n - done, fxScratch.getNumSamples());
-                fxScratch.clear (0, len);
-                const juce::int64 from = t + done - liveFx->vocalOffset;
                 for (int k = 0; k < numFxTypes; ++k)
-                    liveFx->mixInto (k, fxScratch, 0, from, len, gains[k]);
+                {
+                    stemScratch[k].clear (0, len);
+                    liveFx->mixInto (k, stemScratch[k], 0, base + done, len, 1.0f);
+                }
+                fxScratch.clear (0, len);
+                liveStage.process (stemScratch, sc + done, len, params, liveFx->duckRef, fxScratch, 0);
 
                 const float g0 = smoothedFx + (targetFx - smoothedFx) * (float) done / (float) n;
                 const float g1 = smoothedFx + (targetFx - smoothedFx) * (float) (done + len) / (float) n;
@@ -280,9 +352,56 @@ void VocalRealmProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 }
                 done += len;
             }
+
+            if (preview)
+            {
+                auto next = base + n;
+                const auto la = loopStart.load(), lb = loopEnd.load();
+                if (lb > la && next >= lb)
+                    next = la + (next - lb);
+                else if (next > liveFx->lastSample() + (juce::int64) (0.5 * liveFx->sampleRate))
+                    previewPlaying = false; // reached the end
+                previewPos = next;
+            }
         }
     }
+
+    if (preview && ! didFx)
+        buffer.clear();
+
+    smoothedDry = targetDry;
     smoothedFx = targetFx;
+}
+
+//==============================================================================
+// In-plugin preview
+
+void VocalRealmProcessor::startPreview (juce::int64 fromVocalSample)
+{
+    if (vocal == nullptr) return;
+    previewPos = juce::jlimit ((juce::int64) 0, (juce::int64) vocal->getNumSamples(), fromVocalSample);
+    previewPlaying = true;
+    sendChangeMessage();
+}
+
+void VocalRealmProcessor::stopPreview()
+{
+    previewPlaying = false;
+    sendChangeMessage();
+}
+
+void VocalRealmProcessor::setPreviewPosition (juce::int64 pos)
+{
+    previewCursor = juce::jmax ((juce::int64) 0, pos);
+    if (previewPlaying.load())
+        previewPos = previewCursor.load();
+    sendChangeMessage();
+}
+
+void VocalRealmProcessor::setPreviewLoop (juce::int64 a, juce::int64 b)
+{
+    loopStart = a;
+    loopEnd = b;
 }
 
 //==============================================================================
@@ -295,9 +414,14 @@ void VocalRealmProcessor::ensureCaptureChunks()
     const auto first = juce::jmax ((juce::int64) 0, (pos - (juce::int64) sr) / chunkSize);
     const auto last = juce::jmin ((juce::int64) numChunks - 1, (pos + (juce::int64) (sr * 60.0)) / chunkSize);
 
+    const bool onlyNewParts = ! captureArmed.load();
     for (auto c = first; c <= last; ++c)
+    {
+        if (onlyNewParts && c * chunkSize >= extendStart.load() && (c + 1) * chunkSize <= extendEnd.load())
+            continue; // fully inside the vocal we already have
         if (captureChunks[(size_t) c].load() == nullptr)
             allocateChunk ((int) c);
+    }
 }
 
 float* VocalRealmProcessor::allocateChunk (int index)
@@ -329,6 +453,9 @@ void VocalRealmProcessor::armCapture()
     capMax = -1;
     capRefSample = -1;
     capMissed = 0;
+    extendAllowed = false;
+    previewPlaying = false;
+    vocalFromFile = false;
     captureSampleRate = getSampleRate() > 0 ? getSampleRate() : 48000.0;
     ensureCaptureChunks();
     captureArmed = true;
@@ -404,12 +531,94 @@ void VocalRealmProcessor::finishCapture()
     freeCaptureChunks();
     capMin = capMax = -1;
 
+    vocalFromFile = false;
     setVocal (buf, sr, a, ppqStart, bpm);
     sessionFile = getUserFolder().getChildFile ("Sessions").getChildFile (juce::Uuid().toString() + ".wav");
     saveSessionAudio();
     analyzeAndPlaceSpots (false);
     undoManager.clearUndoHistory();
     requestRender (dirtyAll);
+}
+
+void VocalRealmProcessor::mergeCapture()
+{
+    extendingNow = false;
+    const double sr = vocalSampleRate;
+    const auto lo = capMin.load(), hi = capMax.load() + 1;
+
+    auto restart = [this]
+    {
+        freeCaptureChunks();
+        capMin = capMax = -1;
+        extendAllowed = ! vocalFromFile;
+        sendChangeMessage();
+    };
+
+    if (vocal == nullptr || lo < 0 || hi <= lo)
+    {
+        restart();
+        return;
+    }
+
+    auto sample = [this] (juce::int64 i) -> float
+    {
+        const auto* c = captureChunks[(size_t) (i / chunkSize)].load();
+        return c != nullptr ? c[i % chunkSize] : 0.0f;
+    };
+
+    const float thresh = 0.0003f; // about -70 dBFS
+    const auto oldA = vocalOffset, oldB = vocalOffset + vocal->getNumSamples();
+    juce::int64 newA = oldA, newB = oldB;
+
+    if (lo < oldA)
+        for (auto i = lo; i < juce::jmin (hi, oldA); ++i)
+            if (std::abs (sample (i)) > thresh) { newA = juce::jmax (lo, i - (juce::int64) (0.5 * sr)); break; }
+
+    if (hi > oldB)
+        for (auto i = hi - 1; i >= juce::jmax (lo, oldB); --i)
+            if (std::abs (sample (i)) > thresh) { newB = juce::jmin (hi, i + (juce::int64) (0.5 * sr)); break; }
+
+    if (newA == oldA && newB == oldB) // only silence was played outside what we have
+    {
+        restart();
+        return;
+    }
+
+    auto buf = std::make_shared<juce::AudioBuffer<float>> (1, (int) (newB - newA));
+    buf->clear();
+    buf->copyFrom (0, (int) (oldA - newA), *vocal, 0, 0, vocal->getNumSamples());
+    auto* d = buf->getWritePointer (0);
+    for (auto i = newA; i < oldA; ++i) d[i - newA] = sample (i);
+    for (auto i = oldB; i < newB; ++i) d[i - newA] = sample (i);
+
+    freeCaptureChunks();
+    capMin = capMax = -1;
+
+    // sections are stored relative to the start of the vocal, so move them if it now starts earlier
+    const auto shift = oldA - newA;
+    if (shift > 0)
+    {
+        auto spots = getSpots();
+        for (auto& sp : spots) { sp.wordStart += shift; sp.wordEnd += shift; }
+        setSpots (spots, false);
+        undoManager.clearUndoHistory();
+    }
+
+    const double ppq = vocalPpqAtStart - (double) shift / sr * vocalBpm / 60.0;
+    setVocal (buf, sr, newA, ppq, vocalBpm);
+    sessionFile = getUserFolder().getChildFile ("Sessions").getChildFile (juce::Uuid().toString() + ".wav");
+    saveSessionAudio();
+    if ((int) apvts.getRawParameterValue ("density")->load() > 0)
+        analyzeAndPlaceSpots (false); // refresh suggestions to cover the new part
+    requestRender (dirtyAll);
+}
+
+bool VocalRealmProcessor::chunksInUse() const
+{
+    for (int i = 0; i < numChunks; ++i)
+        if (captureChunks[(size_t) i].load() != nullptr)
+            return true;
+    return false;
 }
 
 //==============================================================================
@@ -435,6 +644,12 @@ void VocalRealmProcessor::setVocal (std::shared_ptr<juce::AudioBuffer<float>> bu
     ws.sensitivity = apvts.getRawParameterValue ("sensitivity")->load();
     ws.minPauseMs = apvts.getRawParameterValue ("minPause")->load();
     words = VocalAnalyzer::findWords (d, n, sr, ws);
+
+    // from now on, playing a part of the song that isn't captured yet adds it (no starting over)
+    extendStart = offset;
+    extendEnd = offset + n;
+    extendSampleRate = sr;
+    extendAllowed = ! vocalFromFile;
 
     status = Status::ready;
     sendChangeMessage();
@@ -491,6 +706,10 @@ void VocalRealmProcessor::setBpmOverride (double bpm)
 
 juce::int64 VocalRealmProcessor::getPlayPositionInVocal() const noexcept
 {
+    if (previewPlaying.load())
+        return previewPos.load();
+    if (! isHostPlaying())
+        return previewCursor.load();
     const auto t = lastTimeInSamples.load();
     return t < 0 ? -1 : t - vocalOffset;
 }
@@ -524,6 +743,8 @@ juce::String VocalRealmProcessor::getStatusText() const
         t += "Highlight a word or section, then add a Delay, Stutter or Reverb";
     else
         t += juce::String (counts[0]) + " Delays   " + juce::String (counts[1]) + " Stutters   " + juce::String (counts[2]) + " Reverbs";
+    if (extendingNow)
+        t = "Learning a new part of the song... it gets added when you stop. Your sections stay.";
     if (std::abs (vocalSampleRate - getSampleRate()) > 1.0 && getSampleRate() > 0)
         t += "   |   Sample rate changed: re-capture";
     return t;
@@ -901,6 +1122,37 @@ void VocalRealmProcessor::timerCallback()
         return;
     }
 
+    // ---- learning a new part of the song ---------------------------------------------------
+    if (extendAllowed.load() && vocal != nullptr)
+    {
+        const bool playingNow = isHostPlaying();
+        if (playingNow)
+            ensureCaptureChunks();
+
+        const bool hasNew = capMin.load() >= 0 && capMax.load() > capMin.load();
+        if (hasNew && playingNow)
+        {
+            if (! extendingNow) { extendingNow = true; sendChangeMessage(); }
+            stoppedSince = 0;
+        }
+        else if (hasNew && ! playingNow)
+        {
+            if (stoppedSince == 0)
+                stoppedSince = now;
+            else if (now - stoppedSince > 350)
+            {
+                stoppedSince = 0;
+                extendAllowed = false; // the audio thread stops writing from its next block
+                std::weak_ptr<int> alive = aliveToken;
+                juce::Timer::callAfterDelay (120, [this, alive] { if (! alive.expired()) mergeCapture(); });
+            }
+        }
+        else if (! playingNow && chunksInUse())
+        {
+            freeCaptureChunks(); // nothing new was played
+        }
+    }
+
     // ---- follow the song's tempo ----------------------------------------------------------
     if (vocal != nullptr && bpmOverride <= 0.0 && isHostPlaying() && std::abs (lastHostBpm.load() - vocalBpm) > 0.01)
     {
@@ -1142,6 +1394,7 @@ void VocalRealmProcessor::loadAudioFile (const juce::File& file)
                 const juce::SpinLock::ScopedLockType sl (fxLock);
                 std::swap (old, liveFx);
             }
+            vocalFromFile = true;
             setVocal (mono, sr, 0, 0.0, bpm);
             sessionFile = getUserFolder().getChildFile ("Sessions").getChildFile (juce::Uuid().toString() + ".wav");
             saveSessionAudio();
@@ -1264,6 +1517,8 @@ juce::File VocalRealmProcessor::exportAudio (ExportWhat what, int onlySpotId)
         single->sampleRate = fx->sampleRate;
         single->vocalOffset = fx->vocalOffset;
         single->vocalLength = fx->vocalLength;
+        single->duckRef = fx->duckRef;
+        single->vocal = fx->vocal;
         const int k = (int) spot.type;
         for (auto& c : fx->stems[k])
         {
@@ -1315,44 +1570,53 @@ juce::File VocalRealmProcessor::exportAudio (ExportWhat what, int onlySpotId)
     if (writer == nullptr)
         return {};
 
-    const float gains[numFxTypes] = { mixGain ("throwMix"), mixGain ("stutterMix"), mixGain ("reverbMix") };
-    const bool on[numFxTypes] = { pThrowOn->load() > 0.5f, pStutterOn->load() > 0.5f, pReverbOn->load() > 0.5f };
+    // same live stage as playback, with the current knob settings
+    auto params = readLiveParams();
+    const float mixGains[numFxTypes] = { mixGain ("throwMix"), mixGain ("stutterMix"), mixGain ("reverbMix") };
+    for (int k = 0; k < numFxTypes; ++k)
+    {
+        if ((int) what < numFxTypes)
+            params.gain[k] = (k == (int) what) ? mixGains[k] : 0.0f; // a single effect, at its mix level
+        else if (what == ExportWhat::vocalPlusFx)
+            params.gain[k] *= juce::Decibels::decibelsToGain (pFxLevel->load(), -59.9f);
+    }
     const float dryGain = juce::Decibels::decibelsToGain (pDry->load(), -59.9f);
-    const float fxGain = juce::Decibels::decibelsToGain (pFxLevel->load(), -59.9f);
 
-    constexpr int block = 32768;
-    juce::AudioBuffer<float> buf (2, block);
+    lw::LiveFx stage;
+    stage.prepare (sr);
+    constexpr int block = 8192;
+    juce::AudioBuffer<float> buf (2, block), stems[numFxTypes];
+    for (auto& st : stems) st.setSize (2, block);
+    std::vector<float> side ((size_t) block);
     const float* v = vocal->getReadPointer (0);
+    const auto vlen = (juce::int64) vocal->getNumSamples();
 
     // Files start at the very beginning of the song (bar 1), so they line up when dropped at the start
     for (juce::int64 pos = 0; pos < endProject; pos += block)
     {
         const int n = (int) juce::jmin ((juce::int64) block, endProject - pos);
-        buf.clear();
         const auto from = pos - offset;
-
-        if ((int) what < numFxTypes)
-            fx->mixInto ((int) what, buf, 0, from, n, gains[(int) what]);
-        else
+        buf.clear();
+        for (int i = 0; i < n; ++i)
         {
-            const float master = what == ExportWhat::vocalPlusFx ? fxGain : 1.0f;
-            for (int k = 0; k < numFxTypes; ++k)
-                if (on[k])
-                    fx->mixInto (k, buf, 0, from, n, gains[k] * master);
-
-            if (what == ExportWhat::vocalPlusFx)
-            {
-                for (int i = 0; i < n; ++i)
-                {
-                    const auto vi = from + i;
-                    if (vi >= 0 && vi < vocal->getNumSamples())
-                    {
-                        buf.addSample (0, i, v[vi] * dryGain);
-                        buf.addSample (1, i, v[vi] * dryGain);
-                    }
-                }
-            }
+            const auto vi = from + i;
+            side[(size_t) i] = (vi >= 0 && vi < vlen) ? v[vi] : 0.0f;
         }
+        for (int k = 0; k < numFxTypes; ++k)
+        {
+            stems[k].clear();
+            if (params.gain[k] > 0.0f)
+                fx->mixInto (k, stems[k], 0, from, n, 1.0f);
+        }
+        stage.process (stems, side.data(), n, params, fx->duckRef, buf, 0);
+
+        if (what == ExportWhat::vocalPlusFx)
+            for (int i = 0; i < n; ++i)
+            {
+                buf.addSample (0, i, side[(size_t) i] * dryGain);
+                buf.addSample (1, i, side[(size_t) i] * dryGain);
+            }
+
         writer->writeFromAudioSampleBuffer (buf, 0, n);
     }
 

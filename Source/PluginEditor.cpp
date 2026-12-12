@@ -11,14 +11,14 @@ Knob::Knob (juce::AudioProcessorValueTreeState& state, const juce::String& id, c
     slider.setColour (juce::Slider::rotarySliderFillColourId, c);
     slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-    slider.setColour (juce::Slider::textBoxTextColourId, colours::textDim);
+    slider.setColour (juce::Slider::textBoxTextColourId, colours::text);
     slider.getProperties().set ("bipolar", bipolar);
     slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
     slider.setMouseDragSensitivity (180);
     addAndMakeVisible (slider);
 
     label.setText (name.toUpperCase(), juce::dontSendNotification);
-    label.setFont (uiFont (10.5f, true));
+    label.setFont (labelFont (9.5f));
     label.setColour (juce::Label::textColourId, colours::textDim);
     label.setJustificationType (juce::Justification::centred);
     label.setInterceptsMouseClicks (false, false);
@@ -44,7 +44,7 @@ Choice::Choice (juce::AudioProcessorValueTreeState& state, const juce::String& i
     addAndMakeVisible (box);
 
     label.setText (name.toUpperCase(), juce::dontSendNotification);
-    label.setFont (uiFont (10.5f, true));
+    label.setFont (labelFont (9.5f));
     label.setColour (juce::Label::textColourId, colours::textDim);
     label.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (label);
@@ -55,8 +55,8 @@ Choice::Choice (juce::AudioProcessorValueTreeState& state, const juce::String& i
 void Choice::resized()
 {
     auto r = getLocalBounds();
-    label.setBounds (r.removeFromTop (14).withTrimmedLeft (2));
-    box.setBounds (r.removeFromTop (26));
+    label.setBounds (r.removeFromTop (15).withTrimmedLeft (2));
+    box.setBounds (r.removeFromTop (28));
 }
 
 //==============================================================================
@@ -75,20 +75,17 @@ FxPanel::FxPanel (VocalRealmEditor& ed, VocalRealmProcessor& p, FxType t)
 
     title.setText (fxName (t).toUpperCase() + (t == FxType::reverb ? "" : "S"), juce::dontSendNotification);
     if (t == FxType::reverb) title.setText ("REVERB", juce::dontSendNotification);
-    title.setFont (uiFont (16.0f, true));
+    title.setFont (uiFontBold (15.0f));
     title.setColour (juce::Label::textColourId, colour);
     addAndMakeVisible (title);
 
-    count.setFont (uiFont (12.0f));
+    count.setFont (uiFont (12.0f, true));
     count.setColour (juce::Label::textColourId, colours::textDim);
     count.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (count);
 
     for (auto* b : { &allOnButton, &allOffButton })
-    {
-        b->setColour (juce::TextButton::buttonColourId, colours::panel);
         addAndMakeVisible (b);
-    }
     allOnButton.setTooltip ("Turn on every " + fxName (t) + " spot");
     allOffButton.setTooltip ("Turn off every " + fxName (t) + " spot");
     allOnButton.onClick = [this] { proc.setAllSpots (type, true); };
@@ -158,7 +155,7 @@ void FxPanel::refresh()
     else
     {
         engineButton.setButtonText (hosted ? "PLUGIN:  " + slot.getPluginName() : "ENGINE:  BUILT-IN");
-        engineButton.setColour (juce::TextButton::buttonColourId, hosted ? colour.withAlpha (0.25f) : colours::panelHi);
+        engineButton.setColour (juce::TextButton::buttonColourId, hosted ? colour.withAlpha (0.22f) : colours::surface2);
         editButton.setVisible (hosted);
     }
 
@@ -242,32 +239,37 @@ void FxPanel::showEngineMenu()
 void FxPanel::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (r, 10.0f);
-    g.setColour (colours::outline);
-    g.drawRoundedRectangle (r.reduced (0.5f), 10.0f, 1.0f);
+    juce::ColourGradient bgGrad (colours::surface.brighter (0.03f), 0.0f, r.getY(), colours::surface, 0.0f, r.getBottom(), false);
+    g.setGradientFill (bgGrad);
+    g.fillRoundedRectangle (r, 14.0f);
+    g.setColour (colours::line);
+    g.drawRoundedRectangle (r.reduced (0.5f), 14.0f, 1.0f);
 
-    // accent bar across the top
-    juce::ColourGradient grad (colour, r.getX(), 0.0f, colour.withAlpha (0.0f), r.getRight(), 0.0f, false);
+    // soft glow of the section colour in the top corner
+    juce::ColourGradient glow (colour.withAlpha (0.10f), r.getX() + 30.0f, r.getY(), colour.withAlpha (0.0f), r.getX() + 30.0f, r.getY() + 90.0f, true);
+    g.setGradientFill (glow);
+    g.fillRoundedRectangle (r.withHeight (90.0f), 14.0f);
+
+    juce::ColourGradient grad (colour, r.getX() + 14.0f, 0.0f, colour.withAlpha (0.0f), r.getRight() - 14.0f, 0.0f, false);
     g.setGradientFill (grad);
-    g.fillRoundedRectangle (r.withHeight (3.0f).reduced (10.0f, 0.0f), 1.5f);
+    g.fillRect (r.getX() + 14.0f, r.getY(), r.getWidth() - 28.0f, 2.0f);
 }
 
 void FxPanel::resized()
 {
-    auto r = getLocalBounds().reduced (12, 10);
+    auto r = getLocalBounds().reduced (14, 12);
 
     auto top = r.removeFromTop (28);
-    power.setBounds (top.removeFromLeft (26));
-    top.removeFromLeft (4);
+    power.setBounds (top.removeFromLeft (40));
+    top.removeFromLeft (6);
     allOffButton.setBounds (top.removeFromRight (58).reduced (0, 3));
     top.removeFromRight (4);
     allOnButton.setBounds (top.removeFromRight (52).reduced (0, 3));
-    count.setBounds (top.removeFromRight (56));
+    count.setBounds (top.removeFromRight (44));
     title.setBounds (top);
 
-    r.removeFromTop (6);
-    auto eng = r.removeFromTop (28);
+    r.removeFromTop (8);
+    auto eng = r.removeFromTop (30);
     if (editButton.isVisible())
     {
         editButton.setBounds (eng.removeFromRight (60));
@@ -280,7 +282,7 @@ void FxPanel::resized()
     drag.setBounds (drg);
     r.removeFromBottom (8);
 
-    auto chRow = r.removeFromTop (42);
+    auto chRow = r.removeFromTop (44);
     const int cw = (chRow.getWidth() - 8 * ((int) choices.size() - 1)) / juce::jmax (1, (int) choices.size());
     for (auto& c : choices)
     {
@@ -419,19 +421,38 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
     redetectButton.setTooltip ("Find the words again with the current Sensitivity and Line gap. Your own sections are kept.");
     redetectButton.onClick = [this] { proc.redetect(); };
 
-    status.setFont (uiFont (13.5f));
-    status.setColour (juce::Label::textColourId, colours::text);
+    status.setFont (uiFont (13.0f));
+    status.setColour (juce::Label::textColourId, colours::textDim);
     addAndMakeVisible (status);
 
+    playButton.setTooltip ("Play your vocal with its effects from the marker (Space). Click the ruler to move the marker. "
+                           "While your DAW plays, Vocal Realm follows it instead.");
+    playButton.onClick = [this] { togglePlay(); };
+    addAndMakeVisible (playButton);
+
+    timeLabel.setFont (uiFont (15.0f, true));
+    timeLabel.setColour (juce::Label::textColourId, colours::text);
+    timeLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (timeLabel);
+
+    loopButton.setClickingTogglesState (true);
+    loopButton.setColour (juce::TextButton::buttonOnColourId, colours::text);
+    loopButton.setTooltip ("Loop the highlighted section while previewing");
+    loopButton.onClick = [this] { updateLoop(); };
+    addAndMakeVisible (loopButton);
+
     hint.setFont (uiFont (12.0f));
+    hint.setJustificationType (juce::Justification::centredLeft);
     hint.setColour (juce::Label::textColourId, colours::textDim);
     addAndMakeVisible (hint);
     waveform.onHint = [this] (const juce::String& h) { hint.setText (h, juce::dontSendNotification); };
+    waveform.onTogglePlay = [this] { togglePlay(); };
+    waveform.onSelectionChanged = [this] { updateLoop(); };
 
     bpmLabel.setFont (uiFont (13.0f, true));
     bpmLabel.setJustificationType (juce::Justification::centred);
-    bpmLabel.setColour (juce::Label::backgroundColourId, colours::panelHi);
-    bpmLabel.setColour (juce::Label::outlineColourId, colours::outline);
+    bpmLabel.setColour (juce::Label::backgroundColourId, colours::surface2);
+    bpmLabel.setColour (juce::Label::outlineColourId, colours::line);
     bpmLabel.setEditable (false, true);
     bpmLabel.setTooltip ("Tempo used for delays and stutters. It follows your DAW. Double-click to type your own, or type 0 to follow the DAW again.");
     bpmLabel.onTextChange = [this]
@@ -481,8 +502,8 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
     proc.addChangeListener (this);
 
     setResizable (true, true);
-    setResizeLimits (960, 640, 2200, 1400);
-    setSize (1140, 760);
+    setResizeLimits (1000, 720, 2200, 1400);
+    setSize (1180, 800);
     setWantsKeyboardFocus (true);
 
     refreshAll();
@@ -495,6 +516,39 @@ VocalRealmEditor::~VocalRealmEditor()
     proc.removeChangeListener (this);
     pluginManager = nullptr;
     setLookAndFeel (nullptr);
+}
+
+void VocalRealmEditor::togglePlay()
+{
+    if (proc.isPreviewing())
+    {
+        proc.stopPreview();
+    }
+    else if (proc.getVocal() != nullptr && ! proc.isHostPlaying())
+    {
+        juce::int64 a = 0, b = 0;
+        if (loopButton.getToggleState() && waveform.getSelection (a, b))
+        {
+            proc.setPreviewLoop (a, b);
+            proc.startPreview (a);
+        }
+        else
+        {
+            proc.setPreviewLoop (-1, -1);
+            proc.startPreview (proc.getPreviewCursor());
+        }
+    }
+    playButton.playing = proc.isPreviewing();
+    playButton.repaint();
+}
+
+void VocalRealmEditor::updateLoop()
+{
+    juce::int64 a = 0, b = 0;
+    if (loopButton.getToggleState() && waveform.getSelection (a, b))
+        proc.setPreviewLoop (a, b);
+    else
+        proc.setPreviewLoop (-1, -1);
 }
 
 void VocalRealmEditor::showUpdate (const UpdateChecker::Info& info)
@@ -563,6 +617,11 @@ void VocalRealmEditor::filesDropped (const juce::StringArray& files, int, int)
 
 bool VocalRealmEditor::keyPressed (const juce::KeyPress& k)
 {
+    if (k == juce::KeyPress::spaceKey)
+    {
+        togglePlay();
+        return true;
+    }
     if (k.getModifiers().isCommandDown() && k.getKeyCode() == 'Z')
     {
         if (k.getModifiers().isShiftDown()) proc.undoManager.redo();
@@ -585,7 +644,7 @@ void VocalRealmEditor::refreshAll()
 
     captureButton.setButtonText (listening ? (proc.getVocal() != nullptr ? "CANCEL" : "LISTENING") : "CAPTURE");
     captureButton.setToggleState (listening, juce::dontSendNotification);
-    captureButton.setColour (juce::TextButton::buttonOnColourId, colours::throwCol);
+    captureButton.setColour (juce::TextButton::buttonOnColourId, colours::danger);
     captureButton.setEnabled (! (listening && proc.getVocal() == nullptr));
 
     status.setText (proc.getStatusText(), juce::dontSendNotification);
@@ -611,6 +670,26 @@ void VocalRealmEditor::timerCallback()
 {
     waveform.updatePlayhead();
 
+    {
+        const double sr = proc.getVocalSampleRate();
+        const auto pos = proc.getPlayPositionInVocal();
+        juce::String t = "0:00.0";
+        if (proc.getVocal() != nullptr && pos >= 0)
+        {
+            const double secs = (double) (pos + proc.getVocalOffset()) / sr; // song time, like your DAW
+            const int m = (int) (secs / 60.0);
+            t = juce::String (m) + ":" + juce::String (secs - m * 60.0, 1).paddedLeft ('0', 4);
+        }
+        if (proc.isHostPlaying()) t += "   DAW";
+        if (timeLabel.getText() != t) timeLabel.setText (t, juce::dontSendNotification);
+        playButton.setEnabled (proc.getVocal() != nullptr && ! proc.isHostPlaying());
+        if (playButton.playing != proc.isPreviewing())
+        {
+            playButton.playing = proc.isPreviewing();
+            playButton.repaint();
+        }
+    }
+
     if (proc.getStatus() == VocalRealmProcessor::Status::capturing || proc.getStatus() == VocalRealmProcessor::Status::armed)
     {
         status.setText (proc.getStatusText(), juce::dontSendNotification);
@@ -626,26 +705,49 @@ void VocalRealmEditor::paint (juce::Graphics& g)
     using namespace colours;
     g.fillAll (bg);
 
-    // logo
-    auto logo = juce::Rectangle<float> (20.0f, 12.0f + (float) logoArea, 260.0f, 34.0f);
-    g.setFont (uiFont (25.0f, true));
-    const float vocalW = (float) juce::GlyphArrangement::getStringWidthInt (uiFont (25.0f, true), "VOCAL ");
-    g.setColour (text);
-    g.drawText ("VOCAL", logo, juce::Justification::centredLeft);
-    juce::ColourGradient grad (throwCol, logo.getX() + vocalW, 0.0f, reverbCol, logo.getX() + vocalW + 100.0f, 0.0f, false);
-    grad.addColour (0.5, stutterCol);
-    g.setGradientFill (grad);
-    g.drawText ("REALM", logo.withTrimmedLeft (vocalW), juce::Justification::centredLeft);
-
-    g.setColour (textDim);
-    g.setFont (uiFont (10.5f, true));
-    g.drawText ("DELAYS  /  STUTTERS  /  SWELLS        CHASEY ENT", 21, 44 + logoArea, 360, 14, juce::Justification::centredLeft);
+    // subtle top glow
+    juce::ColourGradient glow (throwCol.withAlpha (0.05f), 0.0f, 0.0f, reverbCol.withAlpha (0.05f), (float) getWidth(), 0.0f, false);
+    g.setGradientFill (glow);
+    g.fillRect (0, logoArea, getWidth(), 66);
+    g.setColour (line);
+    g.fillRect (0, logoArea + 66, getWidth(), 1);
 
     if (updateLabel.isVisible())
     {
         g.setColour (stutterCol);
         g.fillRect (0, 0, getWidth(), 34);
     }
+
+    // wordmark
+    auto logo = juce::Rectangle<float> (20.0f, 14.0f + (float) logoArea, 220.0f, 26.0f);
+    const auto f = uiFontBold (22.0f).withExtraKerningFactor (0.04f);
+    g.setFont (f);
+    const float vocalW = (float) juce::GlyphArrangement::getStringWidthInt (f, "VOCAL ");
+    g.setColour (text);
+    g.drawText ("VOCAL", logo, juce::Justification::centredLeft);
+    juce::ColourGradient grad (throwCol, logo.getX() + vocalW, 0.0f, reverbCol, logo.getX() + vocalW + 90.0f, 0.0f, false);
+    grad.addColour (0.5, stutterCol);
+    g.setGradientFill (grad);
+    g.drawText ("REALM", logo.withTrimmedLeft (vocalW), juce::Justification::centredLeft);
+    g.setColour (textDim);
+    g.setFont (labelFont (9.0f));
+    g.drawText ("BY CHASEY ENT", 21, 42 + logoArea, 200, 12, juce::Justification::centredLeft);
+
+    // footer groups
+    auto group = [&g] (juce::Rectangle<int> area, const char* name)
+    {
+        if (area.isEmpty()) return;
+        g.setColour (surface.withAlpha (0.7f));
+        g.fillRoundedRectangle (area.toFloat(), 12.0f);
+        g.setColour (line);
+        g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 12.0f, 1.0f);
+        g.setColour (textDim.withAlpha (0.8f));
+        g.setFont (labelFont (9.0f));
+        g.drawText (name, area.getX() + 12, area.getY() + 7, 120, 11, juce::Justification::centredLeft);
+    };
+    group (detectArea, "WORDS");
+    group (outputArea, "OUTPUT");
+    group (exportArea, "EXPORT");
 }
 
 void VocalRealmEditor::paintOverChildren (juce::Graphics& g)
@@ -674,70 +776,88 @@ void VocalRealmEditor::resized()
     }
     auto r = full.reduced (16, 0);
 
-    // header
-    auto header = r.removeFromTop (64).withTrimmedTop (14).withTrimmedBottom (14);
-    logoArea = r.getY() - 64;
-    header.removeFromLeft (juce::jmin (300, header.getWidth() / 3));
+    // header: logo | transport | actions
+    auto header = r.removeFromTop (66).reduced (0, 15);
+    logoArea = r.getY() - 66;
+    header.removeFromLeft (juce::jmin (210, header.getWidth() / 5));
     {
-        // buttons shrink a little on small windows
-        const int wanted[] = { 92, 84, 64, 64, 112, 98, 112 };
+        auto tr = header.removeFromLeft (230);
+        playButton.setBounds (tr.removeFromLeft (36).withSizeKeepingCentre (36, 36));
+        tr.removeFromLeft (10);
+        loopButton.setBounds (tr.removeFromRight (58).withSizeKeepingCentre (58, 28));
+        timeLabel.setBounds (tr);
+    }
+    {
+        const int wanted[] = { 88, 80, 60, 60, 108, 92, 104 };
         juce::Component* comps[] = { &bpmLabel, &soloButton, &redoButton, &undoButton, &pluginsButton, &loadButton, &captureButton };
         int total = 0;
         for (int w : wanted) total += w + 8;
         const float scale = juce::jmin (1.0f, (float) header.getWidth() / (float) total);
         for (int i = 0; i < 7; ++i)
         {
-            comps[i]->setBounds (header.removeFromRight ((int) ((float) wanted[i] * scale)));
+            comps[i]->setBounds (header.removeFromRight ((int) ((float) wanted[i] * scale)).withSizeKeepingCentre ((int) ((float) wanted[i] * scale), 32));
             header.removeFromRight ((int) (8.0f * scale));
         }
     }
 
-    status.setBounds (r.removeFromTop (24));
+    r.removeFromTop (8);
+    status.setBounds (r.removeFromTop (22));
     r.removeFromTop (4);
 
-    // footer
-    auto footer = r.removeFromBottom (92).withTrimmedBottom (12);
-    r.removeFromBottom (10);
+    // footer groups
+    auto footer = r.removeFromBottom (122).withTrimmedBottom (14);
+    r.removeFromBottom (12);
 
-    // effect panels
-    auto panels = r.removeFromBottom (juce::jlimit (250, 300, getHeight() / 3));
-    r.removeFromBottom (10);
-    const int pw = (panels.getWidth() - 20) / 3;
+    auto panels = r.removeFromBottom (juce::jlimit (262, 310, getHeight() / 3));
+    r.removeFromBottom (12);
+    const int pw = (panels.getWidth() - 24) / 3;
     throwPanel.setBounds (panels.removeFromLeft (pw));
-    panels.removeFromLeft (10);
+    panels.removeFromLeft (12);
     stutterPanel.setBounds (panels.removeFromLeft (pw));
-    panels.removeFromLeft (10);
+    panels.removeFromLeft (12);
     reverbPanel.setBounds (panels);
 
-    hint.setBounds (r.removeFromBottom (20));
+    hint.setBounds (r.removeFromBottom (22).withTrimmedLeft (4));
     waveform.setBounds (r);
 
-    // footer: detection + levels on the left, export on the right
-    const int knobW = footer.getWidth() < 1000 ? 74 : 84;
-    const int leftNeeds = knobW * 5 + 6 + 100 + 104 + 24;
-    const int tilesW = juce::jlimit (190, 360, footer.getWidth() - leftNeeds - 12);
-    auto tiles = footer.removeFromRight (tilesW);
-    if (tilesW >= 300)
-    {
-        auto tileRow = tiles.withSizeKeepingCentre (tiles.getWidth(), 34);
-        allFx.setBounds (tileRow.removeFromLeft ((tileRow.getWidth() - 12) / 2));
-        tileRow.removeFromLeft (12);
-        vocalPlusFx.setBounds (tileRow);
-    }
-    else
-    {
-        auto col = tiles.withSizeKeepingCentre (tiles.getWidth(), 70);
-        allFx.setBounds (col.removeFromTop (32));
-        col.removeFromTop (6);
-        vocalPlusFx.setBounds (col.removeFromTop (32));
-    }
+    const int knobW = footer.getWidth() < 1000 ? 70 : 78;
+    const int detectW = knobW * 2 + 104 + 104 + 24;
+    const int outputW = knobW * 3 + 24;
+    detectArea = footer.removeFromLeft (detectW);
+    footer.removeFromLeft (12);
+    outputArea = footer.removeFromLeft (outputW);
+    footer.removeFromLeft (12);
+    exportArea = footer; // export fills the rest of the row
 
-    for (auto* k : { &sensitivity, &lineGap })
-        k->setBounds (footer.removeFromLeft (knobW));
-    footer.removeFromLeft (6);
-    density.setBounds (footer.removeFromLeft (100).withSizeKeepingCentre (100, 42));
-    redetectButton.setBounds (footer.removeFromLeft (104).withSizeKeepingCentre (92, 30));
-    footer.removeFromLeft (juce::jmax (0, juce::jmin (24, footer.getWidth() - knobW * 3)));
-    for (auto* k : { &duck, &dryLevel, &fxLevel })
-        k->setBounds (footer.removeFromLeft (knobW));
+    {
+        auto d = detectArea.reduced (12, 0).withTrimmedTop (20).withTrimmedBottom (4);
+        sensitivity.setBounds (d.removeFromLeft (knobW));
+        lineGap.setBounds (d.removeFromLeft (knobW));
+        d.removeFromLeft (6);
+        density.setBounds (d.removeFromLeft (100).withSizeKeepingCentre (100, 44));
+        d.removeFromLeft (4);
+        redetectButton.setBounds (d.removeFromLeft (96).withSizeKeepingCentre (96, 30));
+    }
+    {
+        auto o = outputArea.reduced (12, 0).withTrimmedTop (20).withTrimmedBottom (4);
+        for (auto* k : { &duck, &dryLevel, &fxLevel })
+            k->setBounds (o.removeFromLeft (knobW));
+    }
+    {
+        auto e = exportArea.reduced (12, 0).withTrimmedTop (18).withTrimmedBottom (8);
+        if (e.getWidth() >= 300)
+        {
+            auto row = e.withSizeKeepingCentre (juce::jmin (e.getWidth(), 460), 36);
+            allFx.setBounds (row.removeFromLeft ((row.getWidth() - 10) / 2));
+            row.removeFromLeft (10);
+            vocalPlusFx.setBounds (row);
+        }
+        else
+        {
+            auto col = e.withSizeKeepingCentre (e.getWidth(), 64);
+            allFx.setBounds (col.removeFromTop (30));
+            col.removeFromTop (4);
+            vocalPlusFx.setBounds (col.removeFromTop (30));
+        }
+    }
 }

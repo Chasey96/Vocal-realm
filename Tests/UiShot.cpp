@@ -34,9 +34,86 @@ int main (int argc, char** argv)
 
     {
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
-        ed->setSize (1140, 760);
+        ed->setSize (1180, 800);
         pump (100);
         shot (*ed, outDir + "/ui_empty.png");
+    }
+
+    // ---- learning a new part of the song without starting over -----------------
+    {
+        struct PH : juce::AudioPlayHead
+        {
+            juce::int64 pos = 0; bool playing = false;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo i; i.setBpm (140.0); i.setTimeInSamples (pos); i.setPpqPosition ((double) pos / 48000.0 * 140.0 / 60.0);
+                i.setIsPlaying (playing); return i;
+            }
+        } ph;
+        std::vector<Truth> tr;
+        juce::Random r2 (11);
+        auto song = makeVocal (48000.0, 40.0, tr, r2);
+        auto p2 = std::make_unique<VocalRealmProcessor>();
+        p2->setRateAndBufferSizeDetails (48000.0, 512);
+        p2->prepareToPlay (48000.0, 512);
+        p2->setPlayHead (&ph);
+        auto playRange = [&] (int from, int to)
+        {
+            juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+            ph.playing = true;
+            int count = 0;
+            for (int pos = from; pos < to; pos += 512)
+            {
+                const int len = juce::jmin (512, to - pos);
+                b.setSize (2, len, false, false, true);
+                b.copyFrom (0, 0, song, 0, pos, len); b.copyFrom (1, 0, song, 0, pos, len);
+                ph.pos = pos;
+                p2->processBlock (b, m);
+                if (++count % 8 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+            }
+            ph.playing = false;
+            const auto end = juce::Time::getMillisecondCounter() + 2500;
+            while (juce::Time::getMillisecondCounter() < end)
+            {
+                b.clear(); p2->processBlock (b, m);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            }
+        };
+        const int n = song.getNumSamples();
+        playRange (n / 2, n);                       // play the second half first
+        const auto len1 = p2->getVocal() != nullptr ? p2->getVocal()->getNumSamples() : 0;
+        const auto off1 = p2->getVocalOffset();
+        const int mine = p2->addSpot ((juce::int64) (5.0 * 48000), (juce::int64) (5.4 * 48000), lw::FxType::throwFx);
+        const auto mineAbs = off1 + (juce::int64) (5.0 * 48000);
+        playRange (0, n / 2);                       // then the first half: should be added, not start over
+        const auto len2 = p2->getVocal() != nullptr ? p2->getVocal()->getNumSamples() : 0;
+        const auto off2 = p2->getVocalOffset();
+        const auto s = p2->getSpot (mine);
+        std::printf ("LEARN first capture %.1fs at %.1fs, after playing earlier part %.1fs at %.1fs, my section still at %.2fs (was %.2fs) -> %s\n",
+                     len1 / 48000.0, off1 / 48000.0, len2 / 48000.0, off2 / 48000.0, (off2 + s.wordStart) / 48000.0, mineAbs / 48000.0,
+                     (len2 > len1 + 48000 * 15 && off2 < off1 && s.id == mine && std::abs ((double) (off2 + s.wordStart - mineAbs)) < 2.0) ? "OK" : "PROBLEM");
+
+        // in-plugin preview: DAW stopped, play from a chosen point
+        p2->setPlayHead (nullptr);
+        const auto at = (juce::int64) (10.0 * 48000);
+        p2->setPreviewPosition (at);
+        p2->startPreview (at);
+        juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+        double e = 0, match = 0;
+        for (int k = 0; k < 40; ++k)
+        {
+            b.clear(); p2->processBlock (b, m);
+            for (int i = 0; i < 512; ++i)
+            {
+                e += b.getSample (0, i) * b.getSample (0, i);
+                const auto vi = at + k * 512 + i;
+                match += b.getSample (0, i) * p2->getVocal()->getSample (0, (int) vi);
+            }
+        }
+        std::printf ("PREVIEW energy %.3f, follows the vocal at 10 s: %s, position now %.2fs\n", e,
+                     (e > 0.01 && match > 0) ? "OK" : "PROBLEM", p2->getPlayPositionInVocal() / 48000.0);
+        p2->stopPreview();
+        p2 = nullptr;
     }
 
     // load a fake 50 s vocal as if dropped onto the plugin
@@ -57,11 +134,11 @@ int main (int argc, char** argv)
     std::printf ("status: %s\n", proc->getStatusText().toRawUTF8());
 
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
-    ed->setSize (1140, 760);
+    ed->setSize (1180, 800);
     pump (300);
     shot (*ed, outDir + "/ui_ready.png");
 
-    ed->setSize (960, 640);
+    ed->setSize (1000, 720);
     pump (100);
     shot (*ed, outDir + "/ui_small.png");
 
@@ -147,7 +224,7 @@ int main (int argc, char** argv)
         auto b = vst3.createInstanceFromDescription (*found[0], 48000.0, 512, err);
         proc->getSlot (lw::FxType::throwFx).setInstances (std::move (a), std::move (b), 48000.0, {});
         proc->sendSynchronousChangeMessage();
-        ed->setSize (1140, 760);
+        ed->setSize (1180, 800);
         pump (1500);
         shot (*ed, outDir + "/ui_hosted.png");
     }

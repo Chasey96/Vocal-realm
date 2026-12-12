@@ -1,7 +1,7 @@
-Vocal Realm 1.0.2
+Vocal Realm 1.1.0
 
-- **You're in control:** after it listens, Vocal Realm now only finds the words. Nothing is added to your vocal until you highlight a word or section and add a Delay, Stutter or Reverb
-- **Auto effects** setting (bottom left): Manual (default), or Light / Normal / Busy if you want suggestions
-- Sections you add or change are always yours: finding words again or changing the auto setting never replaces or removes them
-- "RE-DETECT" is now "FIND WORDS"; the status line shows how many words were found
-- Includes 1.0.1: "Throws" are now called Delays (D key)
+- **New modern look:** Inter typeface, ring knobs, pill switches, smooth gradient waveform, card layout, grouped Words / Output / Export controls
+- **Play any part from inside the plugin:** click the ruler to set where playback starts, press play or Space, loop a highlighted section with LOOP
+- **No starting over:** playing a part of the song Vocal Realm hasn't heard yet adds it when you stop; your sections stay put
+- **Automate like any plugin:** Mix, Tone, Delay Width, Ducking, Vocal, FX, FX Solo and each effect's On switch now run live, so Ableton automation works anywhere in the song
+- Tone, Width and Ducking changes no longer need a re-render (instant)

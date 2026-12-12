@@ -6,9 +6,9 @@ using namespace lw;
 
 namespace
 {
-    constexpr float tagH = 20.0f;
-    constexpr float laneGap = 3.0f;
-    constexpr float rulerH = 18.0f;
+    constexpr float tagH = 18.0f;
+    constexpr float laneGap = 4.0f;
+    constexpr float rulerH = 22.0f;
     constexpr float edgeGrab = 5.0f;
 
     const char* letter (FxType t)
@@ -237,6 +237,7 @@ void WaveformView::setSelection (juce::int64 a, juce::int64 b)
     selEnd = b;
     updateActionBar();
     repaint();
+    if (onSelectionChanged) onSelectionChanged();
 }
 
 void WaveformView::clearSelection()
@@ -245,6 +246,7 @@ void WaveformView::clearSelection()
     hasSelection = false;
     updateActionBar();
     repaint();
+    if (onSelectionChanged) onSelectionChanged();
 }
 
 bool WaveformView::selectionHas (FxType t) const
@@ -323,7 +325,8 @@ void WaveformView::drawOverview (juce::Graphics& g, const std::vector<float>& ov
     const float half = area.getHeight() * 0.5f;
     const int w = (int) area.getWidth();
 
-    juce::RectangleList<float> bars;
+    // per-pixel peaks, lightly smoothed, drawn as one mirrored shape with a soft vertical gradient
+    std::vector<float> h ((size_t) juce::jmax (1, w), 0.0f);
     for (int px = 0; px < w; ++px)
     {
         const double s0 = xToSample ((float) px), s1 = xToSample ((float) px + 1.0f);
@@ -333,12 +336,25 @@ void WaveformView::drawOverview (juce::Graphics& g, const std::vector<float>& ov
         float peak = 0.0f;
         for (int b = b0; b < b1; ++b)
             peak = juce::jmax (peak, ov[(size_t) b]);
-        const float hgt = juce::jmin (half, std::pow (peak * 1.6f, 0.7f) * half);
-        if (hgt > 0.3f)
-            bars.addWithoutMerging ({ area.getX() + (float) px, mid - hgt, 1.0f, hgt * 2.0f });
+        h[(size_t) px] = juce::jmin (half * 0.96f, std::pow (peak * 1.6f, 0.7f) * half);
     }
-    g.setColour (colour);
-    g.fillRectList (bars);
+    std::vector<float> sm (h);
+    for (int px = 1; px + 1 < w; ++px)
+        sm[(size_t) px] = juce::jmax (h[(size_t) px], 0.25f * h[(size_t) px - 1] + 0.5f * h[(size_t) px] + 0.25f * h[(size_t) px + 1]);
+
+    juce::Path p;
+    p.startNewSubPath (area.getX(), mid);
+    for (int px = 0; px < w; ++px)
+        p.lineTo (area.getX() + (float) px, mid - sm[(size_t) px]);
+    for (int px = w; --px >= 0;)
+        p.lineTo (area.getX() + (float) px, mid + sm[(size_t) px]);
+    p.closeSubPath();
+
+    juce::ColourGradient grad (colour.withMultipliedAlpha (0.35f), 0.0f, area.getY(),
+                               colour.withMultipliedAlpha (0.35f), 0.0f, area.getBottom(), false);
+    grad.addColour (0.5, colour);
+    g.setGradientFill (grad);
+    g.fillPath (p);
 }
 
 void WaveformView::drawGrid (juce::Graphics& g, juce::Rectangle<float> area) const
@@ -357,7 +373,7 @@ void WaveformView::drawGrid (juce::Graphics& g, juce::Rectangle<float> area) con
     const double firstBeat = (viewStart / samplesPerBeat) + offsetBeats;
     const double lastBeat = ((viewStart + viewLength) / samplesPerBeat) + offsetBeats;
 
-    g.setFont (uiFont (11.0f));
+    g.setFont (uiFont (10.5f, true));
     for (int bar = (int) std::floor (firstBeat / 4.0); bar <= (int) std::ceil (lastBeat / 4.0); ++bar)
     {
         if (bar % barStep != 0) continue;
@@ -386,10 +402,10 @@ void WaveformView::paint (juce::Graphics& g)
     using namespace colours;
     auto r = getLocalBounds().toFloat();
 
-    g.setColour (panel);
-    g.fillRoundedRectangle (r, 10.0f);
-    g.setColour (outline);
-    g.drawRoundedRectangle (r.reduced (0.5f), 10.0f, 1.0f);
+    g.setColour (inset);
+    g.fillRoundedRectangle (r, 14.0f);
+    g.setColour (line);
+    g.drawRoundedRectangle (r.reduced (0.5f), 14.0f, 1.0f);
 
     g.saveState();
     g.reduceClipRegion (getLocalBounds().reduced (1));
@@ -420,22 +436,26 @@ void WaveformView::paint (juce::Graphics& g)
     }
 
     const auto wa = waveArea();
+    g.setColour (surface.withAlpha (0.6f));
+    g.fillRect (r.withHeight (rulerH));
+    g.setColour (line);
+    g.fillRect (0.0f, rulerH, r.getWidth(), 1.0f);
     drawGrid (g, r);
 
     for (int k = 0; k < numFxTypes; ++k) // lane backgrounds
     {
-        g.setColour (fxColour ((FxType) k).withAlpha (0.06f));
-        g.fillRect (0.0f, rulerH + 4.0f + (float) k * (tagH + laneGap), r.getWidth(), tagH);
+        g.setColour (fxColour ((FxType) k).withAlpha (0.045f));
+        g.fillRoundedRectangle (4.0f, rulerH + 4.0f + (float) k * (tagH + laneGap), r.getWidth() - 8.0f, tagH, tagH * 0.5f);
     }
 
     if (hasSelection) // highlighted section
     {
         const float x0 = sampleToX ((double) selStart), x1 = sampleToX ((double) selEnd);
-        g.setColour (text.withAlpha (0.09f));
+        g.setColour (text.withAlpha (0.07f));
         g.fillRect (juce::Rectangle<float> (x0, rulerH, juce::jmax (1.0f, x1 - x0), r.getHeight() - rulerH));
-        g.setColour (text.withAlpha (0.7f));
-        g.fillRect (x0 - 1.0f, rulerH, 2.0f, r.getHeight() - rulerH);
-        g.fillRect (x1 - 1.0f, rulerH, 2.0f, r.getHeight() - rulerH);
+        g.setColour (text.withAlpha (0.55f));
+        g.fillRect (x0 - 0.75f, rulerH, 1.5f, r.getHeight() - rulerH);
+        g.fillRect (x1 - 0.75f, rulerH, 1.5f, r.getHeight() - rulerH);
     }
 
     for (auto& s : spots) // section regions on the waveform
@@ -466,7 +486,7 @@ void WaveformView::paint (juce::Graphics& g)
     drawOverview (g, proc.getVocalOverview(), wa, colours::vocal.withAlpha (0.85f));
 
     // section tags
-    g.setFont (uiFont (11.5f, true));
+    g.setFont (labelFont (10.5f));
     for (auto& s : spots)
     {
         auto tb = tagBounds (s);
@@ -474,17 +494,20 @@ void WaveformView::paint (juce::Graphics& g)
         const auto c = fxColour (s.type);
         const bool hover = s.id == hoverId;
         const bool custom = s.choice >= 0 || s.amount >= 0.0f || std::abs (s.levelDb) > 0.05f;
+        const float rad = tagH * 0.5f;
         if (s.enabled)
         {
-            g.setColour (hover ? c.brighter (0.25f) : c);
-            g.fillRoundedRectangle (tb, 5.0f);
+            g.setColour (c.withAlpha (0.25f));
+            g.fillRoundedRectangle (tb.expanded (1.5f), rad + 1.5f);
+            g.setColour (hover ? c.brighter (0.2f) : c);
+            g.fillRoundedRectangle (tb, rad);
             g.setColour (bg);
         }
         else
         {
-            g.setColour (c.withAlpha (hover ? 0.6f : 0.28f));
-            g.drawRoundedRectangle (tb.reduced (0.5f), 5.0f, 1.2f);
-            g.setColour (c.withAlpha (hover ? 0.9f : 0.45f));
+            g.setColour (c.withAlpha (hover ? 0.6f : 0.3f));
+            g.drawRoundedRectangle (tb.reduced (0.5f), rad, 1.2f);
+            g.setColour (c.withAlpha (hover ? 0.9f : 0.5f));
         }
 
         auto textArea = tb.toNearestInt();
@@ -502,14 +525,23 @@ void WaveformView::paint (juce::Graphics& g)
             drawGear (g, gearBounds (s), s.enabled && tb.getWidth() >= 44.0f ? bg : c);
     }
 
-    const auto pos = proc.getPlayPositionInVocal(); // playhead
+    const auto pos = proc.getPlayPositionInVocal(); // playhead (DAW, preview, or where preview will start)
     if (pos >= 0)
     {
         const float x = sampleToX ((double) pos);
         if (x >= 0 && x <= r.getRight())
         {
-            g.setColour (text.withAlpha (proc.isHostPlaying() ? 0.95f : 0.4f));
+            const bool moving = proc.isHostPlaying() || proc.isPreviewing();
+            if (moving)
+            {
+                g.setColour (text.withAlpha (0.12f));
+                g.fillRect (x - 3.0f, rulerH, 6.0f, r.getHeight() - rulerH);
+            }
+            g.setColour (text.withAlpha (moving ? 0.95f : 0.55f));
             g.fillRect (x - 0.75f, rulerH, 1.5f, r.getHeight() - rulerH);
+            juce::Path tri; // marker in the ruler
+            tri.addTriangle (x - 5.0f, 4.0f, x + 5.0f, 4.0f, x, 11.0f);
+            g.fillPath (tri);
         }
     }
 
@@ -570,7 +602,10 @@ void WaveformView::hintFor (juce::Point<float> p)
             }
         return;
     }
-    onHint ("Drag across the vocal to highlight a section, or click a word. Then add a Delay, Stutter or Reverb (D / S / R). Scroll to zoom.");
+    if (p.y <= rulerH)
+        onHint ("Click or drag in the ruler to choose where playback starts. Space plays and stops.");
+    else
+        onHint ("Drag across the vocal to highlight a section, or click a word. Then add a Delay, Stutter or Reverb (D / S / R). Scroll to zoom.");
 }
 
 void WaveformView::mouseMove (const juce::MouseEvent& e)
@@ -590,7 +625,9 @@ void WaveformView::mouseMove (const juce::MouseEvent& e)
             && (std::abs (e.position.x - tb.getX()) < edgeGrab || std::abs (e.position.x - tb.getRight()) < edgeGrab))
             cursor = juce::MouseCursor::LeftRightResizeCursor;
     }
-    if (cursor == juce::MouseCursor::NormalCursor && e.position.y > wordLane().getY() - 2.0f && proc.getVocal() != nullptr)
+    if (e.position.y <= rulerH && proc.getVocal() != nullptr)
+        cursor = juce::MouseCursor::PointingHandCursor;
+    else if (cursor == juce::MouseCursor::NormalCursor && e.position.y > wordLane().getY() - 2.0f && proc.getVocal() != nullptr)
         cursor = juce::MouseCursor::IBeamCursor;
     setMouseCursor (cursor);
 
@@ -656,6 +693,14 @@ void WaveformView::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
+    if (e.position.y <= rulerH) // the ruler: choose where playback starts
+    {
+        proc.setPreviewPosition ((juce::int64) juce::jlimit (0.0, (double) totalLength, xToSample (e.position.x)));
+        dragMode = DragMode::scrub;
+        repaint();
+        return;
+    }
+
     if (e.position.y > rulerH) // anywhere else: start highlighting
     {
         dragMode = DragMode::highlight;
@@ -667,6 +712,13 @@ void WaveformView::mouseDrag (const juce::MouseEvent& e)
 {
     const bool freeDrag = e.mods.isAltDown();
     const double cur = xToSample (e.position.x);
+
+    if (dragMode == DragMode::scrub)
+    {
+        proc.setPreviewPosition ((juce::int64) juce::jlimit (0.0, (double) totalLength, cur));
+        repaint();
+        return;
+    }
 
     if (dragMode == DragMode::highlight && e.getDistanceFromDragStart() > 3)
     {
@@ -757,6 +809,7 @@ bool WaveformView::keyPressed (const juce::KeyPress& k)
         if (c == 'S') { applyToSelection (FxType::stutter); return true; }
         if (c == 'R') { applyToSelection (FxType::reverb);  return true; }
     }
+    if (k == juce::KeyPress::spaceKey && onTogglePlay) { onTogglePlay(); return true; }
     if (k == juce::KeyPress::escapeKey) { clearSelection(); return true; }
     if ((k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) && hoverId >= 0)
     {

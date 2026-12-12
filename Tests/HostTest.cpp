@@ -206,6 +206,43 @@ int main (int argc, char** argv)
         }
     }
 
+    // DAW automation: switch every effect off half-way through the song, like drawing automation in Ableton
+    {
+        auto* on1 = findParam (*plugin, "Delay On");
+        auto* on2 = findParam (*plugin, "Stutter On");
+        auto* on3 = findParam (*plugin, "Reverb On");
+        CHECK (on1 != nullptr && on2 != nullptr && on3 != nullptr, "effect on/off are automatable parameters");
+        const int n = song.getNumSamples(), half = n / 2;
+        juce::AudioBuffer<float> out (2, n), block (2, 512);
+        juce::MidiBuffer midi;
+        ph.playing = true;
+        for (int pos = 0; pos < n; pos += 512)
+        {
+            if (pos >= half && on1->getValue() > 0.5f)
+            {
+                on1->setValueNotifyingHost (0.0f); on2->setValueNotifyingHost (0.0f); on3->setValueNotifyingHost (0.0f);
+            }
+            const int len = juce::jmin (512, n - pos);
+            block.setSize (2, len, false, false, true);
+            block.copyFrom (0, 0, song, 0, pos, len);
+            block.copyFrom (1, 0, song, 0, pos, len);
+            ph.pos = pos;
+            plugin->processBlock (block, midi);
+            out.copyFrom (0, pos, block, 0, 0, len);
+        }
+        ph.playing = false;
+        double before = 0, after = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float d = out.getSample (0, i) - song.getSample (0, i);
+            if (i < half) before += d * d; else if (i > half + 2048) after += d * d;
+        }
+        std::printf ("  effect energy before the automation point %.2f, after %.6f\n", before, after);
+        CHECK (before > 1.0 && after < 1.0e-6, "automation takes effect right at that point in the song (live, no re-render)");
+        on1->setValueNotifyingHost (1.0f); on2->setValueNotifyingHost (1.0f); on3->setValueNotifyingHost (1.0f);
+        idle (*plugin, ph, 100);
+    }
+
     std::printf ("\n== Save the session, open it again ==\n");
     idle (*plugin, ph, 200); // VST3 delivers parameter changes to the plugin with the next audio blocks
     juce::MemoryBlock state;

@@ -94,6 +94,8 @@ namespace lw
         juce::int64 vocalOffset = 0;       // project sample position of vocal[0]
         juce::int64 vocalLength = 0;
         std::vector<ClipPtr> stems[numFxTypes];
+        std::shared_ptr<const juce::AudioBuffer<float>> vocal; // for in-plugin preview playback
+        float duckRef = 1.0f;              // loud level of the vocal, for live ducking
 
         static constexpr int overviewHop = 256;
         std::vector<float> overview[numFxTypes]; // peak per hop, indexed from vocal[0]
@@ -152,17 +154,12 @@ namespace lw
         bool renderHosted (const RenderRequest&, HostedSlot&, const std::vector<const Spot*>&, bool reversed,
                            double preSec, double postSec, std::vector<Clip>&, const std::atomic<bool>&);
 
-        void computeDuckEnvelope (const RenderRequest&);
-
         std::map<int, Cached> spotCache;               // builtin raw clip per spot id
-        struct PostEntry { Key key; ClipPtr post; ClipPtr raw; }; // raw kept alive so its address can't be reused
-        std::map<const Clip*, PostEntry> postCache;     // toned/ducked clip per raw clip
         std::vector<ClipPtr> hostedRaw[numFxTypes];
         Key hostedSig[numFxTypes] = {};
         bool hostedValid[numFxTypes] = {};
 
-        std::vector<float> duckGain;
         const void* lastVocal = nullptr;
-        float lastDuck = -1.0f;
+        float duckRef = 0.0f;
     };
 }

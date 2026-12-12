@@ -1,4 +1,5 @@
 #include "FxRenderer.h"
+#include "LiveFx.h"
 #include <algorithm>
 #include <cmath>
 
@@ -149,9 +150,8 @@ namespace
 void FxRenderer::invalidate()
 {
     spotCache.clear();
-    postCache.clear();
     for (int k = 0; k < numFxTypes; ++k) { hostedRaw[k].clear(); hostedValid[k] = false; }
-    lastDuck = -1.0f;
+    duckRef = 0.0f;
 }
 
 FxRenderer::Key FxRenderer::spotKey (const RenderRequest& rq, const Spot& s) const
@@ -162,7 +162,7 @@ FxRenderer::Key FxRenderer::spotKey (const RenderRequest& rq, const Spot& s) con
     h << (int) s.type << s.wordStart << s.wordEnd << rq.sampleRate << r.gain;
     switch (s.type)
     {
-        case FxType::throwFx: h << r.throwTiming << p.throwStyle << r.throwFeedback << p.throwWidth << rq.bpm; break;
+        case FxType::throwFx: h << r.throwTiming << p.throwStyle << r.throwFeedback << rq.bpm; break;
         case FxType::stutter: h << r.stutterRate << r.stutterRepeats << p.stutterPosition << rq.bpm << rq.ppqAtVocalStart; break;
         case FxType::reverb:  h << r.reverbMode << r.reverbLength << p.reverbSize; break;
     }
@@ -265,64 +265,16 @@ std::unique_ptr<RenderedFx> FxRenderer::render (const RenderRequest& rq, const s
     }
     spotCache = std::move (newSpotCache);
 
-    if (std::abs (rq.params.duck - lastDuck) > 1.0e-4f || duckGain.size() != (size_t) rq.vocal->getNumSamples())
-        computeDuckEnvelope (rq);
-
-    // ---- post: tone + ducking (cached per clip) --------------------------------
-    const float tones[numFxTypes] = { rq.params.throwTone, rq.params.stutterTone, rq.params.reverbTone };
-    const bool ducked[numFxTypes] = { true, false, true };
-    const auto vocalLen = (juce::int64) duckGain.size();
-    std::map<const Clip*, PostEntry> newPost;
-
+    // Tone, width, ducking and mix are applied live (see LiveFx.h) so they can be automated in the DAW
     for (int k = 0; k < numFxTypes; ++k)
-    {
-        Hasher ph;
-        ph << tones[k] << (ducked[k] ? lastDuck : -1.0f);
-        const Key postKey = ph.h;
+        out->stems[k] = raw[k];
 
-        for (const auto& rc : raw[k])
-        {
-            if (abort.load())
-                return nullptr;
+    if (duckRef <= 0.0f)
+        duckRef = LiveFx::referenceLevel (*rq.vocal, rq.sampleRate);
+    out->duckRef = duckRef;
+    out->vocal = rq.vocal;
 
-            auto it = postCache.find (rc.get());
-            if (it != postCache.end() && it->second.key == postKey)
-            {
-                newPost[rc.get()] = it->second;
-                out->stems[k].push_back (it->second.post);
-                continue;
-            }
-
-            auto c = std::make_shared<Clip>();
-            c->start = rc->start;
-            c->spotId = rc->spotId;
-            c->audio.makeCopyOf (rc->audio);
-
-            ToneFilter tf;
-            tf.set (tones[k], rq.sampleRate);
-
-            for (int ch = 0; ch < c->audio.getNumChannels(); ++ch)
-            {
-                auto* d = c->audio.getWritePointer (ch);
-                for (int i = 0; i < c->audio.getNumSamples(); ++i)
-                {
-                    float x = tf.process (ch, d[i]);
-                    if (ducked[k])
-                    {
-                        const auto vi = c->start + i;
-                        if (vi >= 0 && vi < vocalLen)
-                            x *= duckGain[(size_t) vi];
-                    }
-                    d[i] = x;
-                }
-            }
-
-            ClipPtr done = c;
-            newPost[rc.get()] = { postKey, done, rc };
-            out->stems[k].push_back (done);
-        }
-    }
-    postCache = std::move (newPost);
+    const auto vocalLen = (juce::int64) rq.vocal->getNumSamples();
 
     // ---- overview for the editor ------------------------------------------------
     for (int k = 0; k < numFxTypes; ++k)
@@ -348,41 +300,6 @@ std::unique_ptr<RenderedFx> FxRenderer::render (const RenderRequest& rq, const s
     }
 
     return out;
-}
-
-//==============================================================================
-void FxRenderer::computeDuckEnvelope (const RenderRequest& rq)
-{
-    lastDuck = rq.params.duck;
-    const int n = rq.vocal->getNumSamples();
-    const float* v = rq.vocal->getReadPointer (0);
-    const double sr = rq.sampleRate;
-
-    std::vector<float> env ((size_t) n);
-    const float att = (float) std::exp (-1.0 / (0.004 * sr));
-    const float rel = (float) std::exp (-1.0 / (0.20 * sr));
-    float e = 0.0f;
-    for (int i = 0; i < n; ++i)
-    {
-        const float a = std::abs (v[i]);
-        e = a > e ? att * e + (1.0f - att) * a : rel * e + (1.0f - rel) * a;
-        env[(size_t) i] = e;
-    }
-
-    std::vector<float> samples;
-    samples.reserve ((size_t) n / 64 + 1);
-    for (int i = 0; i < n; i += 64)
-        samples.push_back (env[(size_t) i]);
-    std::sort (samples.begin(), samples.end());
-    const float ref = juce::jmax (1.0e-5f, samples.empty() ? 1.0f : samples[(size_t) (0.95 * (double) (samples.size() - 1))]);
-
-    duckGain.resize ((size_t) n);
-    const float amount = juce::jlimit (0.0f, 1.0f, rq.params.duck);
-    for (int i = 0; i < n; ++i)
-    {
-        const float x = juce::jmin (1.0f, env[(size_t) i] / ref);
-        duckGain[(size_t) i] = 1.0f - amount * 0.95f * std::pow (x, 0.6f); // up to about -26 dB
-    }
 }
 
 //==============================================================================
@@ -544,8 +461,7 @@ ClipPtr FxRenderer::renderThrowSpot (const RenderRequest& rq, const Spot& s) con
     const int numEchoes = fb < 0.02f ? 1 : juce::jlimit (1, 80, (int) std::ceil (std::log (0.0015) / std::log ((double) fb)));
     const auto tailLen = juce::jmin ((juce::int64) (D * (numEchoes + 1)), (juce::int64) (12.0 * sr));
     const auto st = getStyle (p.throwStyle);
-    const float width = juce::jlimit (0.0f, 1.0f, p.throwWidth);
-    const float comp = 1.0f + (1.0f - width);
+    // rendered as full ping-pong; Width is applied live so it can be automated
     const auto fade = (juce::int64) (sr * 0.004);
     const float driveNorm = st.drive > 0 ? 1.0f / std::tanh (st.drive) : 1.0f;
 
@@ -605,10 +521,8 @@ ClipPtr FxRenderer::renderThrowSpot (const RenderRequest& rq, const Spot& s) con
         dl.write (x + fb * r);
         dr.write (fb * l);
 
-        const float m = 0.5f * (l + r);
-        const float sd = 0.5f * (l - r) * width;
-        outL[i] = (m + sd) * comp;
-        outR[i] = (m - sd) * comp;
+        outL[i] = l;
+        outR[i] = r;
     }
 
     trimTail (*c);

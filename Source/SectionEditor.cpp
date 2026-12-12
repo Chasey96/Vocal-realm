@@ -13,30 +13,30 @@ DragTile::DragTile (VocalRealmProcessor& p, std::function<juce::File()> fn, juce
 
 void DragTile::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
     const bool over = isMouseOver();
     const bool ready = proc.getFxForUi() != nullptr;
+    const float rad = juce::jmin (9.0f, r.getHeight() * 0.5f);
 
-    g.setColour (colour.withAlpha (over ? 0.22f : 0.1f));
-    g.fillRoundedRectangle (r, 7.0f);
+    g.setColour (colour.withAlpha (over ? 0.16f : 0.07f));
+    g.fillRoundedRectangle (r, rad);
+    g.setColour (colour.withAlpha (ready ? (over ? 0.9f : 0.45f) : 0.2f));
+    g.drawRoundedRectangle (r, rad, 1.0f);
 
-    juce::Path border, dashed;
-    border.addRoundedRectangle (r, 7.0f);
-    const float dashes[] = { 5.0f, 4.0f };
-    juce::PathStrokeType (1.2f).createDashedStroke (dashed, border, dashes, 2);
-    g.setColour (colour.withAlpha (ready ? (over ? 1.0f : 0.7f) : 0.25f));
-    g.fillPath (dashed);
-
-    auto icon = r.removeFromLeft (r.getHeight()).reduced (r.getHeight() * 0.28f);
+    // download arrow
+    auto icon = r.removeFromLeft (r.getHeight()).reduced (r.getHeight() * 0.3f);
     juce::Path arrow;
     arrow.startNewSubPath (icon.getCentreX(), icon.getY());
-    arrow.lineTo (icon.getCentreX(), icon.getBottom());
-    arrow.startNewSubPath (icon.getX() + 1.0f, icon.getBottom() - icon.getHeight() * 0.4f);
-    arrow.lineTo (icon.getCentreX(), icon.getBottom());
-    arrow.lineTo (icon.getRight() - 1.0f, icon.getBottom() - icon.getHeight() * 0.4f);
-    g.strokePath (arrow, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    arrow.lineTo (icon.getCentreX(), icon.getBottom() - 2.0f);
+    arrow.startNewSubPath (icon.getX() + 1.5f, icon.getBottom() - icon.getHeight() * 0.42f);
+    arrow.lineTo (icon.getCentreX(), icon.getBottom() - 2.0f);
+    arrow.lineTo (icon.getRight() - 1.5f, icon.getBottom() - icon.getHeight() * 0.42f);
+    arrow.startNewSubPath (icon.getX(), icon.getBottom());
+    arrow.lineTo (icon.getRight(), icon.getBottom());
+    g.setColour (ready ? colour : colours::textDim);
+    g.strokePath (arrow, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    g.setFont (uiFont (12.0f, true));
+    g.setFont (labelFont (10.5f));
     g.setColour (ready ? colours::text : colours::textDim);
     g.drawText (text, r.withTrimmedRight (6.0f), juce::Justification::centredLeft);
 }
@@ -103,7 +103,7 @@ SectionEditor::SectionEditor (VocalRealmProcessor& p, int id) : proc (p), spotId
 
     for (auto* l : { &levelLabel, &choiceLabel, &amountLabel })
     {
-        l->setFont (uiFont (10.5f, true));
+        l->setFont (labelFont (9.5f));
         l->setColour (juce::Label::textColourId, colours::textDim);
         addAndMakeVisible (l);
     }
@@ -247,8 +247,8 @@ void SectionEditor::refresh()
 
 void SectionEditor::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+    g.setColour (colours::surface2);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
 }
 
 void SectionEditor::resized()
@@ -256,8 +256,8 @@ void SectionEditor::resized()
     auto r = getLocalBounds().reduced (12, 10);
 
     auto top = r.removeFromTop (24);
-    power.setBounds (top.removeFromLeft (24));
-    top.removeFromLeft (6);
+    power.setBounds (top.removeFromLeft (40));
+    top.removeFromLeft (8);
     timeLabel.setBounds (top.removeFromRight (130));
     title.setBounds (top);
 

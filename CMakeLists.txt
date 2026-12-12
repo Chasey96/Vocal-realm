@@ -53,6 +53,13 @@ juce_add_plugin(VocalRealm
 
 juce_generate_juce_header(VocalRealm)
 
+# Inter font (SIL Open Font License) embedded for the UI
+juce_add_binary_data(VocalRealmData SOURCES
+    Resources/Fonts/Inter_400Regular.ttf
+    Resources/Fonts/Inter_600SemiBold.ttf
+    Resources/Fonts/Inter_700Bold.ttf)
+set_target_properties(VocalRealmData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 set(VR_CORE_SOURCES
     Source/VocalAnalyzer.cpp
     Source/FxRenderer.cpp
@@ -78,6 +85,7 @@ target_compile_definitions(VocalRealm PUBLIC
 
 target_link_libraries(VocalRealm
     PRIVATE
+        VocalRealmData
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_dsp
@@ -117,7 +125,7 @@ if(VR_BUILD_TESTS)
     target_include_directories(VocalRealmUiShot PRIVATE Source)
     target_compile_definitions(VocalRealmUiShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1
         JUCE_MODAL_LOOPS_PERMITTED=1)
-    target_link_libraries(VocalRealmUiShot PRIVATE juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp
+    target_link_libraries(VocalRealmUiShot PRIVATE VocalRealmData juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp
         juce::juce_recommended_config_flags)
 
     # A tiny tempo-synced delay plugin used to test hosting of third-party plugins

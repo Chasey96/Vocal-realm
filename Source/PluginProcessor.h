@@ -4,6 +4,7 @@
 #include "VocalAnalyzer.h"
 #include "FxRenderer.h"
 #include "HostedSlot.h"
+#include "LiveFx.h"
 #include <atomic>
 
 class VocalRealmProcessor final : public juce::AudioProcessor,
@@ -48,6 +49,15 @@ public:
     Status getStatus() const noexcept               { return status; }
     juce::String getStatusText() const;
     bool isRendering() const noexcept               { return renderBusy.load(); }
+
+    // ---- in-plugin preview: play the vocal + effects from any point while the DAW is stopped ----
+    void startPreview (juce::int64 fromVocalSample);
+    void stopPreview();
+    bool isPreviewing() const noexcept              { return previewPlaying.load(); }
+    void setPreviewPosition (juce::int64 vocalSample);  // where play starts from
+    juce::int64 getPreviewCursor() const noexcept   { return previewCursor.load(); }
+    void setPreviewLoop (juce::int64 start, juce::int64 end); // end <= start: no loop
+    bool isLearningNewPart() const noexcept         { return extendingNow; }
 
     void armCapture();
     void cancelCapture();
@@ -128,6 +138,9 @@ private:
     void saveSessionAudio();
     void loadSessionAudio (const juce::File&);
     lw::FxParams readFxParams() const;
+    lw::LiveParams readLiveParams() const;
+    void mergeCapture();
+    bool chunksInUse() const;
     float mixGain (const char* id) const;
     void restoreEngine (lw::FxType, const juce::ValueTree& engineState);
 
@@ -175,6 +188,24 @@ private:
     std::atomic<float>* pReverbOn = nullptr;  std::atomic<float>* pReverbMix = nullptr;
     std::atomic<float>* pDry = nullptr;       std::atomic<float>* pFxLevel = nullptr;
     std::atomic<float>* pFxSolo = nullptr;
+    std::atomic<float>* pThrowTone = nullptr; std::atomic<float>* pStutterTone = nullptr;
+    std::atomic<float>* pReverbTone = nullptr; std::atomic<float>* pWidth = nullptr;
+    std::atomic<float>* pDuck = nullptr;
+    lw::LiveFx liveStage;                       // audio thread only
+    juce::int64 expectedNextPos = -1;           // audio thread only
+    juce::AudioBuffer<float> stemScratch[lw::numFxTypes];
+    std::vector<float> scScratch;
+
+    // in-plugin preview
+    std::atomic<bool> previewPlaying { false };
+    std::atomic<juce::int64> previewPos { 0 }, previewCursor { 0 }, loopStart { -1 }, loopEnd { -1 };
+
+    // learning new parts of the song after the first capture
+    std::atomic<bool> extendAllowed { false };
+    std::atomic<juce::int64> extendStart { 0 }, extendEnd { 0 };
+    std::atomic<double> extendSampleRate { 0.0 };
+    bool extendingNow = false;
+    bool vocalFromFile = false;
     float smoothedDry = 1.0f, smoothedFx = 1.0f;
 
     // ---- message-thread data ---------------------------------------------------------

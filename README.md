@@ -18,6 +18,22 @@ Want suggestions? Set **Auto effects** (bottom left) to **Light**, **Normal** or
 
 You can also **drag a vocal file** (WAV, AIFF, FLAC, MP3) onto the window instead of playing the song.
 
+### Play any part from inside the plugin
+* **Click or drag in the ruler** (the bar numbers along the top of the timeline) to choose where playback starts.
+* Press the **play button** or **Space** to hear your vocal with its effects from there. Press again to stop.
+* Turn on **LOOP** to loop the highlighted section while you tweak it.
+* While Ableton is playing, Vocal Realm follows Ableton instead. (Plugins can't move Ableton's own playhead, so the preview plays your vocal and effects without the beat.)
+
+### No starting over
+After the first play-through, playing **any part of the song Vocal Realm hasn't heard yet** just adds it when you stop. Your sections stay exactly where they are. Hit **CAPTURE** only if you re-recorded the vocal and want it to listen to everything again.
+
+### Automate it like any plugin
+These follow Ableton automation in real time, anywhere in the song: **Delay / Stutter / Reverb Mix**, **Tone**, **Delay Width**, **Ducking**, **Vocal**, **FX** level, **FX Solo** and each effect's **On** switch. In Ableton, click **Configure** on the device (or pick the parameter in the track's automation lane) and draw automation as usual.
+
+Timing, feedback, style, reverb length and size and stutter rate and repeats are built from your vocal ahead of time, so set those **per section** with the gear on each section (that's word-by-word automation).
+
+Drag exports use the current knob settings. To print your automation, freeze or bounce the track in Ableton.
+
 ### Highlight any section, word by word
 Every word is detected and shown as a little bar under the effect lanes.
 

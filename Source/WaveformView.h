@@ -29,12 +29,20 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
 
     std::function<void (const juce::String&)> onHint;
+    std::function<void()> onTogglePlay;          // Space
+    std::function<void()> onSelectionChanged;
+
+    bool getSelection (juce::int64& start, juce::int64& end) const
+    {
+        start = selStart; end = selEnd;
+        return hasSelection;
+    }
 
     void openSettings (int spotId);
 
 private:
     struct ActionBar;
-    enum class DragMode { none, highlight, resizeStart, resizeEnd, tagClick };
+    enum class DragMode { none, highlight, resizeStart, resizeEnd, tagClick, scrub };
 
     double xToSample (float x) const;
     float sampleToX (double s) const;

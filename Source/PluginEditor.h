@@ -28,6 +28,35 @@ struct Choice final : public juce::Component
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> attachment;
 };
 
+/** Round play / stop button for the in-plugin preview. */
+struct TransportButton final : public juce::Button
+{
+    TransportButton() : juce::Button ("Play") {}
+    bool playing = false;
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        const float d = juce::jmin (r.getWidth(), r.getHeight());
+        auto c = juce::Rectangle<float> (d, d).withCentre (r.getCentre());
+        auto fill = isEnabled() ? lw::colours::text : lw::colours::line;
+        if (over) fill = fill.brighter (0.1f);
+        if (down) fill = fill.darker (0.1f);
+        g.setColour (fill);
+        g.fillEllipse (c);
+        g.setColour (lw::colours::bg);
+        if (playing)
+            g.fillRoundedRectangle (juce::Rectangle<float> (d * 0.32f, d * 0.32f).withCentre (c.getCentre()), 2.0f);
+        else
+        {
+            juce::Path tri;
+            const float s = d * 0.36f;
+            const auto ctr = c.getCentre().translated (d * 0.04f, 0.0f);
+            tri.addTriangle (ctr.x - s * 0.45f, ctr.y - s * 0.55f, ctr.x - s * 0.45f, ctr.y + s * 0.55f, ctr.x + s * 0.6f, ctr.y);
+            g.fillPath (tri);
+        }
+    }
+};
+
 class VocalRealmEditor;
 
 /** One effect section: Throw, Stutter or Reverb. */
@@ -92,7 +121,12 @@ private:
     juce::TextButton captureButton, loadButton { "LOAD FILE" }, pluginsButton { "MY PLUGINS" },
                      undoButton { "UNDO" }, redoButton { "REDO" }, soloButton { "FX SOLO" }, redetectButton { "FIND WORDS" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> soloAttachment;
-    juce::Label status, hint, bpmLabel;
+    juce::Label status, hint, bpmLabel, timeLabel;
+    TransportButton playButton;
+    juce::TextButton loopButton { "LOOP" };
+    void togglePlay();
+    void updateLoop();
+    juce::Rectangle<int> detectArea, outputArea, exportArea;
 
     WaveformView waveform;
     FxPanel throwPanel, stutterPanel, reverbPanel;

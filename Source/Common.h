@@ -80,17 +80,23 @@ namespace lw
     // ---- colour scheme ------------------------------------------------------
     namespace colours
     {
-        const juce::Colour bg        { 0xff0c0a11 };
-        const juce::Colour panel     { 0xff16121d };
-        const juce::Colour panelHi   { 0xff1f1a29 };
-        const juce::Colour outline   { 0xff2d2539 };
-        const juce::Colour text      { 0xfff3ede4 };
-        const juce::Colour textDim   { 0xff8d84a0 };
-        const juce::Colour throwCol  { 0xffff7a2f }; // ember orange
-        const juce::Colour stutterCol{ 0xffc6f432 }; // acid lime
-        const juce::Colour reverbCol { 0xff8f7cff }; // ultraviolet
-        const juce::Colour vocal     { 0xffd9d1c4 };
-        const juce::Colour danger    { 0xffff4766 };
+        const juce::Colour bg        { 0xff09090e };
+        const juce::Colour surface   { 0xff111118 };   // cards
+        const juce::Colour surface2  { 0xff181821 };   // controls on cards
+        const juce::Colour inset     { 0xff0c0c12 };   // timeline background
+        const juce::Colour line      { 0xff25252f };   // hairlines
+        const juce::Colour text      { 0xffececf1 };
+        const juce::Colour textDim   { 0xff8b8b9b };
+        const juce::Colour throwCol  { 0xffff7a3d };   // delays: warm orange
+        const juce::Colour stutterCol{ 0xffc8f542 };   // stutters: acid lime
+        const juce::Colour reverbCol { 0xff9b87ff };   // reverb: soft violet
+        const juce::Colour vocal     { 0xffe6e1d8 };
+        const juce::Colour danger    { 0xffff4d6a };
+
+        // older names
+        const juce::Colour panel   = surface;
+        const juce::Colour panelHi = surface2;
+        const juce::Colour outline = line;
     }
 
     inline juce::Colour fxColour (FxType t)
