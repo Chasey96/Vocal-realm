@@ -63,7 +63,7 @@ void Choice::resized()
 FxPanel::FxPanel (VocalRealmEditor& ed, VocalRealmProcessor& p, FxType t)
     : editor (ed), proc (p), type (t), colour (fxColour (t)),
       drag (p, [&p, t] { return p.exportAudio ((VocalRealmProcessor::ExportWhat) (int) t); },
-            t == FxType::throwFx ? "DRAG THROWS" : t == FxType::stutter ? "DRAG STUTTERS" : "DRAG REVERBS", fxColour (t))
+            t == FxType::throwFx ? "DRAG DELAYS" : t == FxType::stutter ? "DRAG STUTTERS" : "DRAG REVERBS", fxColour (t))
 {
     auto& s = proc.apvts;
     const juce::String prefix = t == FxType::throwFx ? "throw" : t == FxType::stutter ? "stutter" : "reverb";
@@ -308,7 +308,7 @@ namespace
             addAndMakeVisible (*list);
 
             info.setText ("Scan once so Vocal Realm can see your delays and reverbs. Then pick one from the Engine menu "
-                          "in the Throws or Reverb section.", juce::dontSendNotification);
+                          "in the Delays or Reverb section.", juce::dontSendNotification);
             info.setFont (uiFont (13.0f));
             info.setColour (juce::Label::textColourId, colours::textDim);
             addAndMakeVisible (info);
@@ -403,7 +403,7 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
     loadButton.setTooltip ("Load a vocal file instead of playing the song (WAV, AIFF, FLAC, MP3)");
     loadButton.onClick = [this] { chooseFile(); };
 
-    pluginsButton.setTooltip ("Find the delays and reverbs you own so you can use them for throws and swells");
+    pluginsButton.setTooltip ("Find the delays and reverbs you own so you can use them for delays and swells");
     pluginsButton.onClick = [this] { openPluginManager(); };
 
     undoButton.onClick = [this] { proc.undoManager.undo(); };
@@ -433,7 +433,7 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
     bpmLabel.setColour (juce::Label::backgroundColourId, colours::panelHi);
     bpmLabel.setColour (juce::Label::outlineColourId, colours::outline);
     bpmLabel.setEditable (false, true);
-    bpmLabel.setTooltip ("Tempo used for throws and stutters. It follows your DAW. Double-click to type your own, or type 0 to follow the DAW again.");
+    bpmLabel.setTooltip ("Tempo used for delays and stutters. It follows your DAW. Double-click to type your own, or type 0 to follow the DAW again.");
     bpmLabel.onTextChange = [this]
     {
         proc.setBpmOverride (bpmLabel.getText().retainCharacters ("0123456789.").getDoubleValue());
@@ -450,7 +450,7 @@ VocalRealmEditor::VocalRealmEditor (VocalRealmProcessor& p)
         addAndMakeVisible (k);
     sensitivity.slider.setTooltip ("Higher finds quieter words. Changing it finds the words again.");
     lineGap.slider.setTooltip ("How long a pause has to be to end a line. Changing it finds the words again.");
-    duck.slider.setTooltip ("Pushes the throws and reverbs down while you're rapping, so the words stay clear");
+    duck.slider.setTooltip ("Pushes the delays and reverbs down while you're rapping, so the words stay clear");
     addAndMakeVisible (density);
     density.box.setTooltip ("How many effects Vocal Realm places by itself: Light, Normal or Busy. Changing it places them again.");
     addAndMakeVisible (allFx);
@@ -638,7 +638,7 @@ void VocalRealmEditor::paint (juce::Graphics& g)
 
     g.setColour (textDim);
     g.setFont (uiFont (10.5f, true));
-    g.drawText ("THROWS  /  STUTTERS  /  SWELLS        CHASEY ENT", 21, 44 + logoArea, 360, 14, juce::Justification::centredLeft);
+    g.drawText ("DELAYS  /  STUTTERS  /  SWELLS        CHASEY ENT", 21, 44 + logoArea, 360, 14, juce::Justification::centredLeft);
 
     if (updateLabel.isVisible())
     {

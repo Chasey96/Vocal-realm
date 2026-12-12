@@ -199,7 +199,7 @@ private:
     juce::ApplicationProperties appProperties;
     juce::AudioPluginFormatManager formatManager;
     juce::KnownPluginList knownPlugins;
-    lw::HostedSlot throwSlot { "Throw" }, reverbSlot { "Reverb" };
+    lw::HostedSlot throwSlot { "Delay" }, reverbSlot { "Reverb" };
 
     RenderThread renderThread { *this };
     std::shared_ptr<int> aliveToken { std::make_shared<int> (0) };

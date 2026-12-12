@@ -51,13 +51,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout VocalRealmProcessor::createL
     auto pid = [] (const char* s) { return ParameterID { s, 1 }; };
 
     // Throw
-    p.push_back (std::make_unique<AudioParameterBool>   (pid ("throwOn"), "Throw On", true));
-    p.push_back (std::make_unique<AudioParameterChoice> (pid ("throwTiming"), "Throw Timing", throwTimingNames(), 6));
-    p.push_back (std::make_unique<AudioParameterChoice> (pid ("throwStyle"), "Throw Style", throwStyleNames(), 0));
-    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwFeedback"), "Throw Feedback", NormalisableRange<float> (0.0f, 0.9f), 0.42f, pct));
-    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwTone"), "Throw Tone", NormalisableRange<float> (-1.0f, 1.0f), -0.15f, tone));
-    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwWidth"), "Throw Width", NormalisableRange<float> (0.0f, 1.0f), 0.8f, pct));
-    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwMix"), "Throw Mix", NormalisableRange<float> (0.0f, 1.0f), 0.7f, pct));
+    p.push_back (std::make_unique<AudioParameterBool>   (pid ("throwOn"), "Delay On", true));
+    p.push_back (std::make_unique<AudioParameterChoice> (pid ("throwTiming"), "Delay Timing", throwTimingNames(), 6));
+    p.push_back (std::make_unique<AudioParameterChoice> (pid ("throwStyle"), "Delay Style", throwStyleNames(), 0));
+    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwFeedback"), "Delay Feedback", NormalisableRange<float> (0.0f, 0.9f), 0.42f, pct));
+    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwTone"), "Delay Tone", NormalisableRange<float> (-1.0f, 1.0f), -0.15f, tone));
+    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwWidth"), "Delay Width", NormalisableRange<float> (0.0f, 1.0f), 0.8f, pct));
+    p.push_back (std::make_unique<AudioParameterFloat>  (pid ("throwMix"), "Delay Mix", NormalisableRange<float> (0.0f, 1.0f), 0.7f, pct));
 
     // Stutter
     p.push_back (std::make_unique<AudioParameterBool>   (pid ("stutterOn"), "Stutter On", true));
@@ -507,7 +507,7 @@ juce::String VocalRealmProcessor::getStatusText() const
             ++counts[(int) s.type];
 
     juce::String t = "Vocal " + formatTime (vocal != nullptr ? vocal->getNumSamples() / vocalSampleRate : 0.0)
-                   + "   |   " + juce::String (counts[0]) + " Throws   " + juce::String (counts[1]) + " Stutters   "
+                   + "   |   " + juce::String (counts[0]) + " Delays   " + juce::String (counts[1]) + " Stutters   "
                    + juce::String (counts[2]) + " Reverbs";
     if (std::abs (vocalSampleRate - getSampleRate()) > 1.0 && getSampleRate() > 0)
         t += "   |   Sample rate changed: re-capture";
@@ -1252,7 +1252,7 @@ juce::File VocalRealmProcessor::exportAudio (ExportWhat what, int onlySpotId)
         what = (ExportWhat) k;
     }
 
-    static const char* names[] = { "Throws", "Stutters", "Reverbs", "All FX", "Vocal and FX" };
+    static const char* names[] = { "Delays", "Stutters", "Reverbs", "All FX", "Vocal and FX" };
     const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
     auto file = getUserFolder().getChildFile ("Exports")
                     .getChildFile (juce::String ("Vocal Realm ") + (onlySpotId >= 0 ? juce::String ("Section ") : juce::String())

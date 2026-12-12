@@ -1,8 +1,5 @@
-First release of Vocal Realm.
+Vocal Realm 1.0.1
 
-- Captures your vocal in one play-through (or drop a file) and finds every word and line
-- Throws, stutters and reverse reverb swells placed automatically (Light / Normal / Busy)
-- Highlight any section of the vocal and add effects to it; every section has its own level, timing, feedback, rate, repeats, mode and length
-- Use your own delay and reverb plugins (H-Delay, Valhalla and more) as the engines
-- Drag any effect, any single section, or the full vocal into your DAW as WAV
-- Undo / redo, saved with your project, update notices inside the plugin
+- "Throws" are now called **Delays** everywhere in the plugin (panel, section tags, buttons, exported file names and DAW automation names)
+- The keyboard shortcut for adding a delay to a highlighted section is now **D** (S and R stay the same)
+- Your existing projects load exactly as before

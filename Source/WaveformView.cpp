@@ -15,7 +15,7 @@ namespace
     {
         switch (t)
         {
-            case FxType::throwFx: return "T";
+            case FxType::throwFx: return "D";
             case FxType::stutter: return "S";
             case FxType::reverb:  return "R";
         }
@@ -63,7 +63,7 @@ struct WaveformView::ActionBar final : public juce::Component
 
     void update()
     {
-        static const char* names[] = { "THROW", "STUTTER", "REVERB" };
+        static const char* names[] = { "DELAY", "STUTTER", "REVERB" };
         for (int k = 0; k < numFxTypes; ++k)
         {
             const bool has = owner.selectionHas ((FxType) k);
@@ -570,7 +570,7 @@ void WaveformView::hintFor (juce::Point<float> p)
             }
         return;
     }
-    onHint ("Drag across the vocal to highlight a section, or click a word. Then add a Throw, Stutter or Reverb (T / S / R). Scroll to zoom.");
+    onHint ("Drag across the vocal to highlight a section, or click a word. Then add a Delay, Stutter or Reverb (D / S / R). Scroll to zoom.");
 }
 
 void WaveformView::mouseMove (const juce::MouseEvent& e)
@@ -701,7 +701,7 @@ void WaveformView::mouseUp (const juce::MouseEvent& e)
         {
             if (s.id != dragSpotId) continue;
             if (e.mods.isAltDown() || e.mods.isCommandDown())
-                proc.setSpotType (s.id, (FxType) (((int) s.type + 1) % numFxTypes)); // quick cycle
+                proc.setSpotType (s.id, (FxType) (((int) s.type + 1) % numFxTypes)); // quick cycle: Delay > Stutter > Reverb
             else
                 proc.toggleSpot (s.id);
             break;
@@ -753,7 +753,7 @@ bool WaveformView::keyPressed (const juce::KeyPress& k)
     const auto c = juce::CharacterFunctions::toUpperCase (k.getTextCharacter());
     if (hasSelection && ! k.getModifiers().isCommandDown())
     {
-        if (c == 'T') { applyToSelection (FxType::throwFx); return true; }
+        if (c == 'D') { applyToSelection (FxType::throwFx); return true; }
         if (c == 'S') { applyToSelection (FxType::stutter); return true; }
         if (c == 'R') { applyToSelection (FxType::reverb);  return true; }
     }

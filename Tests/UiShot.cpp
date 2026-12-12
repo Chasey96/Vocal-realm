@@ -96,7 +96,7 @@ int main (int argc, char** argv)
             for (auto* ch : c.getChildren())
             {
                 if (auto* b = dynamic_cast<juce::TextButton*> (ch))
-                    if (b->getButtonText() == "+ THROW" && b->isVisible()) { b->triggerClick(); return; }
+                    if (b->getButtonText() == "+ DELAY" && b->isVisible()) { b->triggerClick(); return; }
                 clickThrow (*ch);
             }
         };

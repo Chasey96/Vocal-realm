@@ -12,7 +12,7 @@ namespace lw
     {
         switch (t)
         {
-            case FxType::throwFx: return "Throw";
+            case FxType::throwFx: return "Delay";
             case FxType::stutter: return "Stutter";
             case FxType::reverb:  return "Reverb";
         }
